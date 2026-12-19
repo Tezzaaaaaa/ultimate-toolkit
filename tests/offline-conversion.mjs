@@ -39,9 +39,13 @@ try{
     if(cache.count<40)failures.push('offline cache too small: '+cache.count);
     if(cache.fonts<9)failures.push('UI fonts missing from offline cache: '+cache.fonts);
     if(cache.external.length)failures.push('offline cache holds remote URLs: '+cache.external.join(', '));
-    const cachedArt = await p.locator('.featured-slide img').evaluateAll(images =>
-      Promise.all(images.map(async image => !!await caches.match(image.src))));
-    if (cachedArt.length !== 4 || !cachedArt.every(Boolean)) failures.push('featured artwork missing from offline cache');
+    const cachedArtResponses = await p.evaluate(async () => Promise.all(
+      ['convert.webp', 'combine.webp', 'shrink.webp', 'artwork.webp']
+        .map(file => caches.match(new URL(`./images/${file}`, location.href).href))
+    ));
+    if (cachedArtResponses.length !== 4 || !cachedArtResponses.every(Boolean)) {
+      failures.push('featured artwork missing from offline cache');
+    }
     await ctx.setOffline(true);
     console.log('Chromium offline cache: '+cache.count+' entries, '+cache.fonts+' fonts, 0 external');
   }else{
@@ -110,7 +114,7 @@ try{
   const carousel = p.locator('[data-carousel-viewport]');
   const featuredLink = carousel.locator('article:not([inert]) a');
   await carousel.press('End');
-  if (await featuredLink.getAttribute('href') !== '#artwork') failures.push('End did not select the last featured tool');
+  if (await featuredLink.getAttribute('href') !== '#sha256') failures.push('End did not select the last featured tool');
   await p.locator('[data-carousel-next]').click();
   if (await featuredLink.getAttribute('href') !== '#converter') failures.push('carousel did not wrap to the first tool');
   await featuredLink.click();

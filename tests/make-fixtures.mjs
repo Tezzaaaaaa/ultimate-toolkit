@@ -32,7 +32,7 @@ ff([...tone,'-c:a','aac','-b:a','128k',...artTags,resolve(out,'fixture-tagged.m4
 ff([...tone,'-c:a','pcm_s16le',...artTags,resolve(out,'fixture-tagged.wav')]);
 // FFmpeg only writes ID3 into AIFF when asked; the artwork tool then edits that tag.
 ff([...tone,'-c:a','pcm_s16be','-write_id3v2','1',...artTags,resolve(out,'fixture-tagged.aiff')]);
-ff([...tone,'-c:a','libvorbis','-q:a','5',...artTags,resolve(out,'fixture-tagged.ogg')]);
+ff([...tone,'-c:a','vorbis','-strict','-2','-ac','2','-q:a','5',...artTags,resolve(out,'fixture-tagged.ogg')]);
 ff([...tone,'-c:a','libopus','-b:a','96k',...artTags,resolve(out,'fixture-tagged.opus')]);
 ff([...tone,'-c:a','libmp3lame','-q:a','4',resolve(out,'fixture-untagged.mp3')]);
 copyFileSync(resolve(out,'fixture-tagged.flac'),resolve(out,'fixture-mislabelled.mp3'));
