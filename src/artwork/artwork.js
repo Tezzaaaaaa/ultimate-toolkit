@@ -743,8 +743,9 @@ export function guessFromFileName(name) {
 export function isSearchable(value) {
   const text = clean(value);
   if (text.length < 2) return false;
-  // Needs at least two letters in a row: "2024 05 01", "03" and "x" all fail.
-  if (!/[a-z]{2,}/i.test(normalise(text))) return false;
+  // Needs at least two Unicode letters: numbers and one-letter noise fail,
+  // while Japanese, Cyrillic, Arabic and other non-Latin names remain searchable.
+  if (!/\p{L}{2,}/u.test(normalise(text))) return false;
   // Pure timestamps and camera-style names are not track titles.
   if (/^\d{1,4}([\s._-]\d{1,4}){1,5}$/.test(text)) return false;
   return true;
@@ -759,6 +760,9 @@ export function artworkSearchVariants(tags = {}, fileName = '') {
   const metadata = Object.fromEntries(['title', 'artist', 'album', 'date']
     .filter(key => clean(tags[key]))
     .map(key => [key, clean(tags[key])]));
+  // Many files only store album artist. Use it as a search fallback without
+  // overwriting a track-specific artist when one is present.
+  if (!isSearchable(metadata.artist) && isSearchable(tags.albumartist)) metadata.artist = clean(tags.albumartist);
   const primary = { ...guessed, ...metadata, fileName: name };
   const fromName = { ...primary };
   let hasAlternative = false;
@@ -840,7 +844,7 @@ async function fetchJsonEither(url, options) {
 
 export function normalise(value) {
   return clean(value).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
-    .replace(/['’`"]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    .replace(/['’`"]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
 // Words that change a release but not the track it came from. They are ignored
@@ -1039,19 +1043,57 @@ const searches = {
     return out;
   },
 
-  // Mirror Albumart.Digital's search contract: submit one plain-text query to
-  // Apple's album catalogue and display the ranked album results it returns.
-  // The reference service uses Apple Music's authenticated API; this static app
-  // uses Apple's public iTunes Search endpoint for the same catalogue without
-  // embedding or requesting private signing credentials.
-  async apple(tags) {
+  // Query the Apple catalogue using separate song- and album-shaped terms.
+  // A single query containing artist, title and album is often too restrictive
+  // for Apple's album-only endpoint; song hits carry their parent release, while
+  // album queries cover cases where track search is unavailable.
+  async apple(tags, options = {}) {
     const artist = isSearchable(tags.artist) ? clean(tags.artist) : '';
     const title = isSearchable(tags.title) ? clean(tags.title) : '';
     const album = isSearchable(tags.album) ? clean(tags.album) : '';
-    const term = clean([artist, title, album].filter(Boolean).join(' '));
-    if (!term) return [];
-    const rows = await appleStore('search', { term, media: 'music', entity: 'album', limit: '25' }).catch(() => []);
-    return rows.map(row => appleCandidate(row, 'album')).filter(candidate => candidate.artworkUrl);
+    const queries = [];
+    const add = (term, entity) => {
+      term = clean(term);
+      if (!term) return;
+      const key = entity + '|' + normalise(term);
+      if (!queries.some(query => query.key === key)) queries.push({ key, term, entity });
+    };
+
+    if (options.browse) {
+      if (artist && !title && !album) add(artist, 'album');
+      if (artist && title) {
+        add(artist + ' ' + title, 'song');
+        add(artist + ' ' + title, 'album');
+      }
+      if (artist && album) add(artist + ' ' + album, 'album');
+      if (!artist && title) {
+        add(title, 'song');
+        add(title, 'album');
+      }
+      if (!artist && album) add(album, 'album');
+    } else {
+      if (artist && title) {
+        add(artist + ' ' + title, 'song');
+        add(artist + ' ' + title, 'album');
+      }
+      if (artist && album) add(artist + ' ' + album, 'album');
+      if (!artist && title) {
+        add(title, 'song');
+        add(title, 'album');
+      }
+      if (!artist && album) add(album, 'album');
+      if (artist && !title && !album) add(artist, 'album');
+      // If title and album are the only known fields, each is useful on its
+      // own; don't concatenate them into a query that demands both match.
+    }
+
+    const batches = await Promise.all(queries.map(async ({ term, entity }) => {
+      const rows = await appleStore('search', {
+        term, media: 'music', entity, limit: '25'
+      }).catch(() => []);
+      return rows.map(row => appleCandidate(row, entity)).filter(candidate => candidate.artworkUrl);
+    }));
+    return batches.flat();
   },
 
   async deezer(tags, options = {}) {
