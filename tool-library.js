@@ -1,5 +1,8 @@
 import { initCarousel } from './src/library/carousel.js';
 import { icon } from './src/library/icons.js';
+import { buildToolRegistry, validateToolRegistry } from './src/library/tool-registry.js';
+import { renderExtendedTool } from './src/library/extended-tools.js';
+import { tokenizeToolSearch, matchesToolSearch } from './src/library/tool-search.js';
 
 // Each tool belongs to one group. File tool ids are also the original workspace
 // anchors; smaller utilities create their workspace on first use.
@@ -7,25 +10,62 @@ const groups = [
   {
     id: 'files', name: 'Files & media', icon: 'folder', tools: [
       {
-        id: 'converter', name: 'Convert files', tone: 'violet',
+        id: 'converter', name: 'Convert files', tone: 'violet', workspace: 'converter', processing: 'browser-local', capability: 'limited', limitations: 'Only the file and output combinations offered in the workspace are supported; fidelity depends on the source format and browser codecs.', inputFormats: ['Images', 'Audio', 'Video', 'Documents', 'Spreadsheets', 'Presentations'], outputFormats: ['Formats supported by the selected workflow'], dependencies: ['FFmpeg WebAssembly (on demand)', '@e965/xlsx 0.20.3 (on demand for spreadsheets)'], resourceRequirements: 'High for media conversion; FFmpeg WebAssembly loads on demand',
         description: 'Change the format of images, audio, video and documents.',
         hint: 'Add files, choose an output format for each one, then download individually or together.',
-        tags: 'file converter conversion batch spreadsheet presentation frames archive mp3 m4a aac wav flac ogg opus mp4 mov webm mkv avi gif jpg jpeg png webp bmp tiff svg pdf zip txt md html docx odt rtf xlsx xls csv ods pptx odp'
+        tags: 'file converter conversion batch spreadsheet presentation frames archive mp3 m4a aac wav flac ogg opus mp4 mov webm mkv avi gif jpg jpeg png webp bmp tiff svg pdf zip txt md html docx odt rtf xlsx xls csv ods pptx odp word document'
       },
       {
-        id: 'combine', name: 'Combine images', tone: 'blue',
+        id: 'pdf-tools', name: 'PDF workspace', tone: 'pink', processing: 'browser-local', capability: 'limited', inputFormats: ['PDF'], outputFormats: ['PDF'], dependencies: ['pdf-lib (lazy-loaded)'], resourceRequirements: 'Memory and CPU scale with document size', limitations: 'No OCR, repair, password unlocking or full-fidelity Office rendering; encrypted and damaged files may be rejected.',
+        run: root => import('./src/pdf/pdf-ui.js').then(module => module.renderPdfWorkspace(root)),
+        description: 'Merge, extract, rotate, number, watermark and inspect PDF files.',
+        tags: 'pdf merge combine split extract pages reorder rotate delete page numbers watermark metadata inspect document pages'
+      },
+      {
+        id: 'image-resize', name: 'Image resize & convert', tone: 'blue', processing: 'browser-local', capability: 'limited', inputFormats: ['Browser-decodable images'], outputFormats: ['PNG', 'JPEG', 'WebP'], dependencies: ['Canvas and ImageBitmap (native browser APIs)'], resourceRequirements: 'Canvas memory scales with output pixels', limitations: 'Animated images become a single frame. SVG, AVIF and HEIC support depends on the browser decoder and encoder.',
+        run: root => import('./src/image/image-ui.js').then(module => module.renderImageWorkspace(root)),
+        description: 'Batch resize, rotate, flip and convert images on your device.',
+        tags: 'image photo resize scale compress optimize optimise rotate flip png jpg jpeg webp dimensions crop'
+      },
+      {
+        id: 'audio-trim', name: 'Audio trimmer', tone: 'teal', processing: 'browser-local', capability: 'limited', inputFormats: ['Browser-decodable audio'], outputFormats: ['16-bit PCM WAV'], dependencies: ['Web Audio API (native browser API)'], resourceRequirements: 'Decoded audio held in memory; 50 MB input and 10-minute duration limits', limitations: 'Browser codec support varies; output is uncompressed WAV and source metadata is not retained.',
+        run: root => import('./src/audio/audio-ui.js').then(module => module.renderAudioWorkspace(root)),
+        description: 'Trim an audio interval and export it as a verified WAV file.',
+        tags: 'audio cut crop trim clip start end duration wav mp3 m4a flac ogg opus recording'
+      },
+      {
+        id: 'file-signature', name: 'File signature inspector', tone: 'gold', processing: 'browser-local', capability: 'limited', inputFormats: ['Any file (header sample only)'], outputFormats: ['Signature and extension comparison'], resourceRequirements: 'Reads at most 64 KB per file', limitations: 'Recognizes common signatures only; a matching signature is not a malware scan or proof that the entire file is valid.',
+        run: root => import('./src/files/signature-ui.js').then(module => module.renderSignatureWorkspace(root)),
+        description: 'Inspect common file signatures and compare them with filename extensions.',
+        tags: 'file type magic bytes identify detect mime mismatch header extension format archive zip docx xlsx pdf'
+      },
+      {
+        id: 'file-duplicates', name: 'Duplicate file finder', tone: 'green', processing: 'browser-local', capability: 'limited', inputFormats: ['Any selected file'], outputFormats: ['Exact byte-identical groups'], dependencies: ['Web Crypto API (native browser API)'], resourceRequirements: '50 MB per file, 300 MB per batch; hashes only equal-size candidates', limitations: 'Finds exact byte-for-byte duplicates only; it does not find visually similar images or near-duplicate documents.',
+        run: root => import('./src/files/duplicate-ui.js').then(module => module.renderDuplicateWorkspace(root)),
+        description: 'Find exact duplicate files by size, SHA-256 and byte comparison.',
+        tags: 'duplicate files same identical copies hash checksum compare storage cleanup repeated'
+      },
+      {
+        id: 'zip-tools', name: 'ZIP archive workspace', tone: 'indigo', processing: 'browser-local', capability: 'limited', inputFormats: ['ZIP for inspection/extraction; files for creation'], outputFormats: ['ZIP archive or selected extracted file'], dependencies: ['JSZip (existing dependency)'], resourceRequirements: '100 MB input, 100 MB per entry, 300 MB total expanded content', limitations: 'ZIP only; encrypted ZIPs and 7z/RAR/TAR creation are not supported.',
+        run: root => import('./src/archive/archive-ui.js').then(module => module.renderArchiveWorkspace(root)),
+        description: 'Create ZIP archives, inspect their contents and extract selected files.',
+        tags: 'zip unzip archive create compress extract package contents inspect folder files'
+      },
+
+      {
+        id: 'combine', name: 'Combine images', tone: 'blue', workspace: 'combine', processing: 'browser-local', inputFormats: ['Browser-decodable images'], outputFormats: ['GIF', 'APNG', 'WebP', 'MP4', 'WebM'], resourceRequirements: 'High for large animations; FFmpeg WebAssembly loads on demand',
         description: 'Turn a sequence of images into a GIF or video.',
         hint: 'Add images in any order, arrange the frames and set their timing. Export as GIF, APNG, WebP, MP4 or WebM.',
         tags: 'gif maker animation slideshow frames apng webp mp4 webm heic avif'
       },
       {
-        id: 'shrink', name: 'Shrink files', tone: 'green',
+        id: 'shrink', name: 'Shrink files', tone: 'green', workspace: 'shrink', processing: 'browser-local', inputFormats: ['Images', 'Audio', 'Video', 'PDF', 'Office documents', 'ZIP', 'Text'], outputFormats: ['Original format where supported; documented alternatives otherwise'], resourceRequirements: 'Variable; FFmpeg WebAssembly loads on demand',
         description: 'Reduce file size with custom compression settings.',
         hint: 'Choose a compression level or a target size. Only files that get smaller are offered for download.',
         tags: 'file optimisation optimize compressor compress reduce target size image audio video pdf document office zip text jpeg jpg png webp gif mp3 wav mp4 docx xlsx pptx'
       },
       {
-        id: 'artwork', name: 'Album artwork', tone: 'orange',
+        id: 'artwork', name: 'Album artwork', tone: 'orange', workspace: 'artwork', processing: 'local-with-external-catalogue-lookup', capability: 'limited', limitations: 'Audio files stay local; only track text used for the catalogue search is sent to external providers.',
         description: 'Find and embed cover art in your audio files.',
         hint: 'Search for cover art using song details, then embed the artwork and fill in missing tags. Searches require an internet connection.',
         tags: 'music tags cover art metadata song artist mp3 m4a flac wav aiff ogg opus'
@@ -49,6 +89,22 @@ const groups = [
       {
         id: 'percentage-calculator', name: 'Percentage calculator', tone: 'teal', run: percentageCalculator,
         description: 'Calculate percentages and percentage changes.', tags: 'calculators percent increase decrease maths'
+      },
+      {
+        id: 'text-cleaner', name: 'Text cleaner', tone: 'blue', run: root => renderExtendedTool(root, 'text-cleaner'),
+        description: 'Trim lines, remove blank lines or duplicates, and normalize whitespace.', tags: 'clean tidy format normalize text spaces lines duplicate remove'
+      },
+      {
+        id: 'line-tools', name: 'Line sorter & deduplicator', tone: 'green', run: root => renderExtendedTool(root, 'line-tools'),
+        description: 'Sort, reverse and deduplicate line-based text.', tags: 'sort lines alphabetical unique duplicates remove repeated'
+      },
+      {
+        id: 'text-compare', name: 'Text comparison', tone: 'indigo', run: root => renderExtendedTool(root, 'text-compare'),
+        description: 'Compare two texts and see added and removed lines.', tags: 'diff compare changes versions difference'
+      },
+      {
+        id: 'slug-generator', name: 'Slug generator', tone: 'gold', run: root => renderExtendedTool(root, 'slug-generator'),
+        description: 'Turn a title into a clean, URL-friendly slug.', tags: 'url link permalink seo title lowercase'
       }
     ]
   },
@@ -69,6 +125,26 @@ const groups = [
       {
         id: 'color-converter', name: 'Colour converter', tone: 'pink', run: colorConverter,
         description: 'Convert HEX colours into RGB and HSL values.', tags: 'color palette'
+      },
+      {
+        id: 'regex-tester', name: 'Regular expression tester', tone: 'indigo', run: root => renderExtendedTool(root, 'regex-tester'),
+        description: 'Test JavaScript regular expressions against sample text.', tags: 'regex regexp pattern match replace developer validation', capability: 'limited', limitations: 'Uses JavaScript RegExp syntax; complex patterns may be computationally expensive.'
+      },
+      {
+        id: 'markdown-preview', name: 'Markdown preview', tone: 'blue', run: root => renderExtendedTool(root, 'markdown-preview'),
+        description: 'Write Markdown and preview common formatting safely.', tags: 'md editor readme documentation markup', capability: 'limited', limitations: 'Supports a documented subset of Markdown; raw HTML and non-HTTPS links are not rendered.'
+      },
+      {
+        id: 'timestamp-converter', name: 'Unix timestamp converter', tone: 'gold', run: root => renderExtendedTool(root, 'timestamp-converter'),
+        description: 'Convert Unix seconds, milliseconds and ISO date strings.', tags: 'epoch time date milliseconds seconds utc developer'
+      }
+    ]
+  },
+  {
+    id: 'data', name: 'Data & tables', icon: 'table', tools: [
+      {
+        id: 'csv-json', name: 'CSV ↔ JSON converter', tone: 'green', run: root => renderExtendedTool(root, 'csv-json'),
+        description: 'Convert CSV tables and JSON arrays of objects in either direction.', tags: 'spreadsheet excel rows columns comma separated tsv data convert'
       }
     ]
   },
@@ -89,13 +165,42 @@ const groups = [
       {
         id: 'sha256', name: 'SHA-256 hash', tone: 'gold', run: hashTool,
         description: 'Create a SHA-256 digest from text in your browser.', tags: 'privacy checksum sha256 crypto'
+      },
+      {
+        id: 'file-checksum', name: 'File checksum', tone: 'teal', run: root => renderExtendedTool(root, 'file-checksum'),
+        description: 'Calculate SHA-256 checksums for local files.', tags: 'hash verify integrity file download digest sha256', inputFormats: ['Any browser-readable file'], outputFormats: ['SHA-256 hexadecimal digest'], resourceRequirements: 'Memory proportional to the selected file size'
+      },
+      {
+        id: 'password-generator', name: 'Password generator', tone: 'violet', run: root => renderExtendedTool(root, 'password-generator'),
+        description: 'Generate random passwords using the browser cryptographic API.', tags: 'secure random strong passphrase symbols letters', resourceRequirements: 'Low'
+      }
+    ]
+  },
+  {
+    id: 'everyday', name: 'Date & everyday', icon: 'calendar', tools: [
+      {
+        id: 'date-calculator', name: 'Date difference calculator', tone: 'pink', run: root => renderExtendedTool(root, 'date-calculator'),
+        description: 'Count calendar days between two dates.', tags: 'age how many days between duration time calendar weeks'
+      },
+      {
+        id: 'gst-calculator', name: 'GST & tax calculator', tone: 'teal', run: root => renderExtendedTool(root, 'gst-calculator'),
+        description: 'Calculate tax-inclusive or tax-exclusive totals with a configurable rate.', tags: 'sales tax GST VAT percentage inclusive exclusive net gross total'
+      },
+      {
+        id: 'interest-calculator', name: 'Compound interest calculator', tone: 'gold', run: root => renderExtendedTool(root, 'interest-calculator'),
+        description: 'Estimate compound growth with a selectable compounding interval.', tags: 'loan savings investment annual rate principal compound finance'
+      },
+      {
+        id: 'random-number', name: 'Random number generator', tone: 'indigo', run: root => renderExtendedTool(root, 'random-number'),
+        description: 'Generate integers in a range, optionally without duplicates.', tags: 'random dice lottery number pick secure crypto unique'
       }
     ]
   }
 ];
 
 const $ = (selector, root = document) => root.querySelector(selector);
-const tools = groups.flatMap(group => group.tools);
+const tools = buildToolRegistry(groups);
+validateToolRegistry(tools);
 const library = $('#toolLibrary');
 const carousel = $('[data-carousel]');
 const grid = $('#directoryGrid');
@@ -103,6 +208,8 @@ const search = $('#toolSearch');
 const filters = $('#toolFilters');
 const picker = $('#toolCategory');
 const favouritesButton = $('#favourites');
+const recentButton = $('#recentTools');
+const themeButton = $('#themeToggle');
 const empty = $('#noResults');
 const toolPage = $('#toolPage');
 const panel = $('#utilityPanel');
@@ -120,6 +227,8 @@ function savePreference(key, value) {
 }
 const saved = readPreference('favourites');
 const favourites = new Set(Array.isArray(saved) ? saved : []);
+const storedRecent = readPreference('recent-tools');
+const recentTools = Array.isArray(storedRecent) ? storedRecent.filter(id => tools.some(tool => tool.id === id)).slice(0, 8) : [];
 
 function setLayout(layout) {
   grid.dataset.layout = layout;
@@ -144,21 +253,22 @@ function toolCard(tool) {
 }
 
 function renderTools() {
-  const terms = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const terms = tokenizeToolSearch(search.value);
   const starred = category === 'favourites';
+  const recent = category === 'recent';
   const matchingGroups = groups
-    .filter(group => starred || category === 'all' || group.id === category)
+    .filter(group => starred || recent || category === 'all' || group.id === category)
     .map(group => ({
       name: group.name,
       tools: group.tools.filter(tool => {
         if (starred && !favourites.has(tool.id)) return false;
-        const text = `${group.name} ${tool.name} ${tool.description} ${tool.tags}`.toLowerCase();
-        return terms.every(term => text.includes(term));
+        if (recent && !recentTools.includes(tool.id)) return false;
+        return matchesToolSearch(tool, group, terms);
       })
     }));
-  const matches = matchingGroups.flatMap(group => group.tools);
+  const matches = matchingGroups.flatMap(group => group.tools).sort((a, b) => recent ? recentTools.indexOf(a.id) - recentTools.indexOf(b.id) : 0);
   const count = matches.length;
-  const sections = starred ? [{ name: 'Favourites', tools: matches }] : matchingGroups;
+  const sections = starred || recent ? [{ name: starred ? 'Favourites' : 'Recently used', tools: matches }] : matchingGroups;
   grid.innerHTML = sections.filter(group => group.tools.length).map(group => `
     <details class="tool-group" open>
       <summary><h2>${group.name}<span class="tool-count">${group.tools.length}</span>${icon('chevron')}</h2></summary>
@@ -168,6 +278,7 @@ function renderTools() {
   picker.value = category;
   carousel.hidden = category !== 'all' || terms.length > 0;
   favouritesButton.setAttribute('aria-pressed', String(starred));
+  recentButton.setAttribute('aria-pressed', String(recent));
   for (const button of filters.children) {
     button.setAttribute('aria-pressed', String(button.dataset.category === category));
   }
@@ -175,8 +286,9 @@ function renderTools() {
   empty.hidden = count !== 0;
   if (!count) {
     const noneSaved = starred && !favourites.size;
-    $('h2', empty).textContent = noneSaved ? 'No favourites yet' : 'No matching tools';
-    $('p', empty).textContent = noneSaved ? 'Select the star on a tool to save it here.' : 'Try another format, tool name or category.';
+    const noneRecent = recent && !recentTools.length;
+    $('h2', empty).textContent = noneSaved ? 'No favourites yet' : noneRecent ? 'No recent tools yet' : 'No matching tools';
+    $('p', empty).textContent = noneSaved ? 'Select the star on a tool to save it here.' : noneRecent ? 'Open any tool and it will appear here for quick access.' : 'Try another format, tool name or category.';
   }
 }
 
@@ -196,9 +308,16 @@ function showRoute() {
 
   library.hidden = true;
   toolPage.hidden = false;
+  recentTools.splice(0, recentTools.length, tool.id, ...recentTools.filter(id => id !== tool.id));
+  recentTools.splice(8);
+  savePreference('recent-tools', recentTools);
   document.title = `${tool.name} — Ultimate Toolkit`;
   $('#toolTitle').textContent = tool.name;
   $('#toolDescription').textContent = tool.hint || tool.description;
+  const capabilityText = tool.capability === 'fully-functional' ? 'Fully functional' : tool.capability === 'limited' ? 'Works with limitations' : tool.capability;
+  const processingText = tool.processing === 'browser-local' ? 'Runs locally in your browser' : tool.processing === 'local-with-external-catalogue-lookup' ? 'File processing is local · catalogue search is online' : tool.processing;
+  $('#toolCapability').textContent = `${capabilityText} · ${processingText}${tool.capability !== 'fully-functional' ? ` · ${tool.limitations}` : ''}`;
+  $('#toolCapability').dataset.capability = tool.capability;
   $('#toolIcon').innerHTML = toolIcon(tool);
   panel.hidden = !tool.run;
   if (tool.run && !document.getElementById(tool.id)) {
@@ -206,8 +325,12 @@ function showRoute() {
     workspace.className = 'utility-workspace';
     workspace.id = tool.id;
     workspace.dataset.workspace = '';
+    workspace.textContent = 'Loading this local tool…';
     panel.append(workspace);
-    tool.run(workspace);
+    try {
+      const pending = tool.run(workspace);
+      if (pending && typeof pending.catch === 'function') pending.catch(error => { workspace.textContent = `Could not load this tool: ${error.message || 'try reloading the page.'}`; });
+    } catch (error) { workspace.textContent = `Could not load this tool: ${error.message || 'try reloading the page.'}`; }
   }
   for (const workspace of toolPage.querySelectorAll('[data-workspace]')) {
     workspace.hidden = workspace.id !== tool.id;
@@ -246,6 +369,7 @@ filters.innerHTML = categories.map(group =>
 ).join('');
 for (const group of categories) picker.add(new Option(group.name, group.id));
 picker.add(new Option('Favourites', 'favourites'));
+picker.add(new Option('Recently used', 'recent'));
 picker.addEventListener('change', () => {
   category = picker.value;
   renderTools();
@@ -290,6 +414,43 @@ $('.skip-link').addEventListener('click', event => {
   window.scrollTo({ top: 0, behavior: 'instant' });
 });
 favouritesButton.addEventListener('click', () => browse(category === 'favourites' && !library.hidden ? 'all' : 'favourites'));
+recentButton.addEventListener('click', () => browse(category === 'recent' && !library.hidden ? 'all' : 'recent'));
+themeButton.addEventListener('click', () => {
+  const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = theme;
+  themeButton.setAttribute('aria-pressed', String(theme === 'dark'));
+  themeButton.setAttribute('aria-label', `Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`);
+  try { localStorage.setItem('convert.theme', theme); } catch { /* theme remains active for this tab */ }
+});
+themeButton.setAttribute('aria-pressed', String(document.documentElement.dataset.theme === 'dark'));
+themeButton.setAttribute('aria-label', `Switch to ${document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'} theme`);
+const offlineStatus = $('#offlineStatus');
+function updateOfflineStatus(ready = Boolean(navigator.serviceWorker?.controller)) {
+  if (!navigator.onLine) {
+    offlineStatus.textContent = ready ? 'Offline · tools ready' : 'Offline · cache incomplete';
+    offlineStatus.dataset.state = ready ? 'ready' : 'offline';
+  } else if (ready) {
+    offlineStatus.textContent = 'Offline tools ready';
+    offlineStatus.dataset.state = 'ready';
+  } else if (!('serviceWorker' in navigator)) {
+    offlineStatus.textContent = 'Local processing';
+    offlineStatus.dataset.state = 'local';
+  } else {
+    offlineStatus.textContent = 'Preparing offline tools';
+    offlineStatus.dataset.state = 'working';
+  }
+}
+updateOfflineStatus();
+window.addEventListener('online', () => updateOfflineStatus());
+window.addEventListener('offline', () => updateOfflineStatus());
+document.addEventListener('offline-cache-error', () => {
+  offlineStatus.textContent = navigator.onLine ? 'Local processing · offline cache unavailable' : 'Offline · cache unavailable';
+  offlineStatus.dataset.state = 'local';
+});
+if (navigator.serviceWorker) {
+  navigator.serviceWorker.addEventListener('controllerchange', () => updateOfflineStatus(true));
+  navigator.serviceWorker.ready.then(() => updateOfflineStatus(true)).catch(() => updateOfflineStatus(false));
+}
 $('.brand').addEventListener('click', () => browse('all'));
 $('button', empty).addEventListener('click', () => { browse('all'); search.focus(); });
 search.addEventListener('input', () => {
@@ -302,6 +463,11 @@ search.addEventListener('input', () => {
   window.scrollTo({ top: 0, behavior: 'instant' });
 });
 search.addEventListener('keydown', event => {
+  if (event.key === 'ArrowDown') {
+    const first = $('.directory-card', grid);
+    if (first) { event.preventDefault(); first.focus(); }
+    return;
+  }
   if (event.key === 'Enter' && search.value.trim()) $('.directory-card', grid)?.click();
 });
 document.addEventListener('keydown', event => {

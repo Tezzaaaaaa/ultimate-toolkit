@@ -8,14 +8,9 @@ Convert batches of media, images, documents, spreadsheets and presentations dire
 
 ## Tool directory
 
-Each card opens its own workspace. The directory has four collapsible groups:
+Each card opens its own workspace. The responsive directory groups file and media workflows, text utilities, code and design, data and tables, encoding and security, and date/everyday tools. It includes a PDF workspace for merge, page extraction, rotation, numbering, watermark and metadata inspection; an image workspace for batch resize/rotate/flip/format export; and an audio trimmer that writes PCM WAV. A file-signature inspector compares common magic bytes with filename extensions without uploading file contents. A duplicate finder hashes only equal-size candidates and confirms byte identity before reporting groups; it never deletes files. The ZIP archive workspace creates local ZIPs, inspects entry sizes, and extracts one selected entry at a time with path sanitization and CRC checks. Other dedicated tools cover text cleanup, line sorting and deduplication, text comparison, URL slugs, CSV/JSON, Unix timestamps, regex testing, Markdown preview, file checksums, random passwords, date differences, configurable GST/tax, compound interest and secure random integers, alongside the original converter, image animation, shrink, artwork and general utilities.
 
-- **Files & media:** convert files, combine images into animations, shrink files and edit album artwork.
-- **Text & numbers:** word counter, case converter, unit converter and percentage calculator.
-- **Code & design:** HTML viewer, JSON formatter, HTML entity encoder and colour converter.
-- **Encoding & security:** Base64 and URL encoding/decoding, UUID generation and SHA-256 hashing.
-
-Press `/` to search by tool, task or format. Star frequently used tools to collect them in **Favourites**. The browser remembers favourite tool IDs and the grid/list preference locally. **Back to tools** restores the directory without clearing work in the current tab. Each workspace also has a direct link, such as `#converter` or `#word-counter`.
+Press `/` to search by tool, task, file format or common phrasing. Search understands intent such as “make this video smaller”, “turn PDF into Word” and “remove duplicate lines”. Star tools to collect them in **Favourites**; **Recent** tracks the last eight workspaces. The browser remembers favourites, recents, theme and grid/list preference locally. Light and dark modes are available. **Back to tools** restores the directory without clearing work in the current tab. Each workspace also has a direct link, such as `#converter` or `#word-counter`.
 
 Browse featured file tools using the carousel arrows, slide indicators, a swipe or a drag. Keyboard users can use Left, Right, Home and End. Automatic rotation pauses offscreen and on hover, stops after manual navigation, and is disabled with reduced motion.
 
@@ -29,19 +24,36 @@ The HTML viewer renders previews in a sandboxed frame with scripts and network a
 - Video conversion: MP4, MOV, WEBM, MKV, AVI and GIF
 - Image conversion: JPG, PNG, WEBP, BMP and TIFF, plus rasterisation of SVG inputs
 - Image-to-PDF conversion
+- PDF merge, selected-page extraction, page rotation, page numbers, translucent watermarks and metadata inspection, with output reopened and page-count checked
+- Batch image resize, quarter-turn rotation, horizontal flip and PNG/JPEG/WebP encoding, with the written image decoded to verify dimensions
+- Local audio interval trimming to 16-bit PCM WAV using the browser Web Audio decoder
+- File-signature inspection of common image, document, archive, audio, video and executable headers using only a 64 KB local sample
 - Video frame extraction to a ZIP of JPG images
 - Text-based document conversion for TXT, Markdown, HTML, DOCX, ODT, RTF and PDF
-- Spreadsheet conversion for XLSX, XLS, CSV and ODS, including basic text-based PDF export
+- Spreadsheet conversion for XLSX, XLS, CSV and ODS, including basic text-based PDF export; powered by the security-patched SheetJS-compatible `@e965/xlsx` 0.20.3 package
 - Basic presentation text extraction/rebuilding for PPTX and ODP inputs
 - File shrinking: images, audio, video, PDFs, Office documents, ZIPs and text re-encoded smaller,
   with three strength presets, an optional target size, and a result only offered when it really got
   smaller
 - ZIP packaging, progress reporting, and individual or batch downloads
+- ZIP archive workspace for local archive creation and inspection, plus individually size- and CRC-checked extraction
 - Album artwork finder: reads an audio file's tags, looks up the matching release cover, and
   embeds it with the metadata intact
 - Combine tool: any number of images, in any mix of formats and sizes, built into an animated GIF,
   APNG, WebP, MP4 or WebM
-- Responsive shadcn/ui-inspired interface with Lucide-style icons and reduced-motion support
+- Responsive, shadcn/ui-token-inspired interface with consistent outline icons and reduced-motion support
+- Registry-backed tool metadata (category, formats, processing location, dependencies, permissions, compatibility, resource needs, capability and limitations)
+- Locally persisted recent tools, favourites, display preference and theme; no account required
+- Installable web-app manifest and service-worker cache; offline status reports when the local asset cache is ready
+- CSV parsing with quoted fields, JSON round trips, line-diff comparison, UTC timestamp handling and calendar-day calculations
+- Regex evaluation in a short-lived Web Worker with a 500 ms timeout, input/result limits and explicit JavaScript-regex limitations
+- Markdown preview escapes raw HTML and renders only safe HTTPS links; it intentionally supports a documented subset
+
+## ZIP archive workspace
+
+Create a ZIP from selected or dropped files, or inspect a ZIP and extract individual entries. Archive entries are downloaded by sanitized basename rather than writing paths to disk. Extracted bytes must match the directory's declared size and CRC. ZIP input is limited to 100 MB, archives to 1,000 files, each file or expanded entry to 100 MB, and total input/expanded content to 300 MB. Encrypted ZIPs and 7z/RAR/TAR formats are not supported. Processing is local in the browser; large archives can use substantial memory.
+
+`npm run test:archive` exercises ZIP creation/reopening, path sanitization, entry limits, extraction and CRC failure detection.
 
 ## Combine tool
 
@@ -171,15 +183,20 @@ public catalogues whose terms apply.
 
 | Path | What lives there |
 | --- | --- |
-| `tool-library.js`, `src/library/`, `images/` | the tool directory, utilities, carousel, icons and featured artwork |
+| `tool-library.js`, `src/library/`, `images/` | registry-backed directory, search, shared transforms, carousel, icons and featured artwork |
 | `src/convert/` | the main converter (`app.js`) |
 | `src/combine/` | images to animation |
+| `src/pdf/` | local PDF operations and validated output |
+| `src/image/` | browser-canvas image processing |
+| `src/audio/` | local Web Audio trimming to PCM WAV |
+| `src/archive/` | local ZIP creation, inspection and bounded extraction |
+| `src/files/` | local signature inspection and exact duplicate checking |
 | `src/shrink/` | file shrinking |
 | `src/artwork/` | album artwork finder |
 | `src/shared/` | the one FFmpeg engine all tools share |
 | `skills/` | step-by-step descriptions of each tool for agents, including `image-combine` and `image-video-layer-separation` |
 | `tests/` | Node suites, the Playwright browser suites, and `support/` harnesses |
-| `index.html`, `styles.css`, `sw.js`, `build.mjs` | the page, its styles, the offline service worker and the esbuild bundler |
+| `index.html`, `styles.css`, `sw.js`, `site.webmanifest`, `build.mjs` | the app shell, design tokens, offline service worker, install metadata and esbuild bundler |
 
 ## Agent skills
 
@@ -208,7 +225,7 @@ Files are selected and processed in the browser. The app does not implement a fi
 
 Open the site once while online and wait for the service worker to finish installing the offline cache. Subsequent visits and conversions can run without a network connection. The FFmpeg WebAssembly engine, its worker and the UI fonts are served locally; conversion does not call a CDN.
 
-`npm run test:offline` builds the app and then converts a media file, an image, a document, a spreadsheet and an SVG with the network disabled, which guards against offline regressions. Run `npm run fixtures` first if the sample files are missing (it needs the FFmpeg CLI).
+`npm run test:toolbox` checks registry validation, natural-language search, CSV/JSON and text transformations, diff ordering, dates, timestamps, password randomness and Markdown escaping. `npm run test:pdf` generates and reopens real PDFs to cover merge, extraction, rotation, numbering, watermarks, metadata and page-range validation. `npm run test:image-tools` checks output sizing and orientation math; `npm run test:audio-trim` checks PCM sample conversion and WAV headers; `npm run test:file-signatures` checks common magic-byte detection and mismatch reporting; `npm run test:file-duplicates` verifies size filtering, SHA-256 grouping and exact byte comparison. `npm run test:archive` covers ZIP creation, path safety, extraction and CRC validation; `npm run test:spreadsheet` exercises the spreadsheet engine round trip and a prototype-pollution regression. `npm run test:shrink-all`, `npm run test:combine` and `npm run test:artwork-units` cover the maintained file workflows. For browser-level offline regression, install the Playwright Chromium browser with `npx playwright install chromium`, build with `npm run build`, then run `npm run test:offline`; it tests conversions with networking disabled. Run `npm run fixtures` first if the sample files are missing (it needs the FFmpeg CLI).
 
 ## Run locally
 

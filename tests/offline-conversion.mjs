@@ -14,21 +14,24 @@ const server=createServer(async(req,res)=>{try{
   res.writeHead(200,{'Content-Type':types[extname(f)]||'application/octet-stream'});
   res.end(await readFile(f));
 }catch{if(!res.headersSent){res.writeHead(404);res.end();}}});
-await new Promise(ok=>server.listen(4173,'127.0.0.1',ok));
+await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
+const origin=`http://127.0.0.1:${server.address().port}`;
 await mkdir(downloads,{recursive:true});
 
 const engine=process.env.PLAYWRIGHT_BROWSER==='webkit'?webkit:chromium;
-const browser=await engine.launch({headless:true,...(process.env.CHROME?{executablePath:process.env.CHROME}:{}),...(engine===chromium?{args:['--no-sandbox']}:{})});
+let browser;
+try { browser=await engine.launch({headless:true,...(process.env.CHROME?{executablePath:process.env.CHROME}:{}),...(engine===chromium?{args:['--no-sandbox']}:{})}); }
+catch(error) { server.close(); throw error; }
 let failures=[];
 try{
   const device=process.env.PLAYWRIGHT_BROWSER==='webkit'?devices['iPhone 13']:{};
   const ctx=await browser.newContext({...device,acceptDownloads:true,serviceWorkers:'allow'}),p=await ctx.newPage();
   const errors=[],external=[],blockedExternal=new Set();
   p.on('pageerror',e=>errors.push(e.message));
-  p.on('request',r=>{if(!r.url().startsWith('http://127.0.0.1:4173')&&!r.url().startsWith('about:'))external.push(r.url());});
-  p.on('requestfailed',r=>{if(!r.url().startsWith('http://127.0.0.1:4173')&&!r.url().startsWith('about:'))blockedExternal.add(r.url());});
+  p.on('request',r=>{if(!r.url().startsWith(origin)&&!r.url().startsWith('about:'))external.push(r.url());});
+  p.on('requestfailed',r=>{if(!r.url().startsWith(origin)&&!r.url().startsWith('about:'))blockedExternal.add(r.url());});
 
-  await p.goto('http://127.0.0.1:4173/',{waitUntil:'domcontentloaded',timeout:60000});
+  await p.goto(origin+'/',{waitUntil:'domcontentloaded',timeout:60000});
   if(engine===chromium){
     await p.evaluate(()=>navigator.serviceWorker.ready);
     await p.reload({waitUntil:'domcontentloaded',timeout:60000});
@@ -54,11 +57,11 @@ try{
   if(external.length)failures.push('page requested external URLs: '+external.join(', '));
   // The complete searchable toolbox and the HTML viewer must work after the browser goes offline.
   const toolCount=await p.locator('.directory-card').count();
-  if(toolCount!==16)failures.push('expected 16 searchable tools, found '+toolCount);
+  if(toolCount<30)failures.push('expected at least 30 searchable tools across the current catalogue, found '+toolCount);
   const groups = await p.locator('.tool-group').evaluateAll(sections => sections.map(section =>
     [...section.querySelectorAll('.directory-card')].map(card => card.hash)));
-  if (groups.length !== 4 || groups.some(cards => cards.length !== 4) || new Set(groups.flat()).size !== toolCount) {
-    failures.push('expected four groups of distinct tools');
+  if (groups.length !== 6 || groups.some(cards => cards.length === 0) || new Set(groups.flat()).size !== toolCount) {
+    failures.push('expected six non-empty categories containing distinct tools');
   }
   const filter = async category => {
     if (await p.locator('#toolCategory').isVisible()) await p.locator('#toolCategory').selectOption(category);
@@ -72,7 +75,7 @@ try{
   await p.locator('[data-favourite="word-counter"]').click();
   if (!await p.locator('#noResults').isVisible()) failures.push('empty Favourites view missing');
   await filter('web');
-  if (await p.locator('.directory-card').count() !== 4) failures.push('category filter did not narrow the directory');
+  if (await p.locator('.directory-card').count() < 7) failures.push('category filter did not show the expected Code & design tools');
   await p.locator('#toolSearch').fill('HTML viewer');
   if (await p.locator('.directory-card').count() !== 1) failures.push('search did not filter the current category');
   await p.locator('[data-tool="html-viewer"]').click();

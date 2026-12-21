@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "Ultimate Toolkit",
+  "short_name": "Toolkit",
+  "description": "A local-first collection of useful file, text, data and developer tools.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f8f9fc",
+  "theme_color": "#ffffff",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

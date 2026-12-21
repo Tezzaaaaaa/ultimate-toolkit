@@ -527,7 +527,7 @@ async function convertOffice(file, kind, ext, reportProgress = () => {}) {
   reportProgress(0.03, 'Loading document conversion tools');
   if (kind === 'Spreadsheet') {
     const XLSX = await withTimeout(
-      import('xlsx'),
+      import('@e965/xlsx'),
       60000,
       'Timed out loading spreadsheet support. Check your connection and try again.'
     );
@@ -986,5 +986,8 @@ convert.onclick = async () => {
 
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(error => console.error('Offline cache registration failed:', error)), { once: true });
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(error => {
+    console.error('Offline cache registration failed:', error);
+    document.dispatchEvent(new Event('offline-cache-error'));
+  }), { once: true });
 }
