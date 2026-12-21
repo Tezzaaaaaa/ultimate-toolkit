@@ -1284,3 +1284,299 @@ html[data-theme="dark"] .image-drop.is-dragging { background: #292344; border-co
 .archive-download[hidden] { display: none; }
 .archive-download > span { color: var(--muted-foreground); font-size: 12px; }
 @media (max-width: 560px) { .archive-drop { padding: 18px 12px; } .archive-queue-row { gap: 6px; } }
+
+/* ---------------------------------------------------------------------------
+   shadcn/ui default theme
+   Neutral base tokens and component treatments follow the official shadcn/ui
+   default theme. The app remains framework-light; these tokens unify every
+   existing tool workspace with that component language.
+--------------------------------------------------------------------------- */
+:root {
+  color-scheme: light;
+  --background: #fff;
+  --foreground: #09090b;
+  --card: #fff;
+  --card-foreground: #09090b;
+  --popover: #fff;
+  --popover-foreground: #09090b;
+  --primary: #18181b;
+  --primary-foreground: #fafafa;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #18181b;
+  --muted: #f4f4f5;
+  --muted-foreground: #71717a;
+  --accent: #f4f4f5;
+  --accent-foreground: #18181b;
+  --destructive: #dc2626;
+  --destructive-foreground: #fafafa;
+  --border: #e4e4e7;
+  --input: #e4e4e7;
+  --ring: #a1a1aa;
+  --radius: .5rem;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --surface-radius: var(--radius-lg);
+  --body-font: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --display-font: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --page-width: 1280px;
+  --page-gutter: 24px;
+  --section-space: 24px;
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / .04);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / .05);
+  --shadow-md: 0 4px 8px rgb(0 0 0 / .06);
+  --shadow-lg: 0 10px 18px rgb(0 0 0 / .07);
+  --shadow-xl: 0 18px 30px rgb(0 0 0 / .08);
+}
+
+/* Shared primitive styling: shadcn's restrained border, radius and focus ring. */
+html, body { background: var(--background); color: var(--foreground); }
+button, input, select, textarea { font-family: inherit; }
+button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+:where(button, input, select, textarea):focus-visible,
+:where(a, summary):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.surface-card, .workspace, .queue, .progress, .downloads, .utility-panel,
+.utility-output, .tool-group, .pdf-workspace, .signature-row, .duplicate-group {
+  border-color: var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: none;
+}
+.surface-card, .workspace, .queue, .progress, .downloads, .utility-panel,
+.utility-output { background: var(--card); }
+.utility-field :is(input, textarea, select),
+.directory-search, .html-viewer-toolbar select {
+  color: var(--foreground);
+  background: var(--background);
+  border-color: var(--input);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+}
+.utility-field :is(input, textarea, select):focus,
+.directory-search:focus-within,
+.html-viewer-toolbar select:focus-visible {
+  border-color: var(--ring);
+  outline: 2px solid color-mix(in srgb, var(--ring) 35%, transparent);
+  outline-offset: 1px;
+  box-shadow: none;
+}
+.utility-field > span, .utility-output-head, .step-label, .queue-head,
+.downloads-head, .tool-group summary h2 { color: var(--foreground); }
+.utility-hint, .utility-field input::placeholder, .utility-field textarea::placeholder,
+.tool-capability, .card-copy > span, .pdf-drop span, .image-drop > span {
+  color: var(--muted-foreground);
+}
+
+/* shadcn Button variants applied to existing application actions. */
+.button-primary, .utility-actions button, .button:not(.button-secondary):not(.button-outline):not(.button-ghost),
+#convert, #combineGo, #shrinkGo, #artApply {
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-md);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: none;
+  font-weight: 500;
+  transition: background-color .15s ease, color .15s ease, border-color .15s ease;
+}
+.button-primary:hover:not(:disabled), .utility-actions button:hover:not(:disabled),
+.button:not(.button-secondary):not(.button-outline):not(.button-ghost):hover:not(:disabled),
+#convert:hover:not(:disabled), #combineGo:hover:not(:disabled), #shrinkGo:hover:not(:disabled), #artApply:hover:not(:disabled) {
+  background: #27272a;
+  border-color: #27272a;
+  color: #fafafa;
+  transform: none;
+}
+.button-outline, .button-secondary, .button-ghost,
+.pdf-file-actions button, .html-viewer-zoom button, .html-viewer-label [data-html-fullscreen],
+.html-viewer-toolbar > [data-html-fullscreen] {
+  border: 1px solid var(--input);
+  border-radius: var(--radius-md);
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: none;
+  font-weight: 500;
+}
+.button-outline:hover, .button-secondary:hover, .button-ghost:hover,
+.pdf-file-actions button:hover, .html-viewer-zoom button:hover,
+.html-viewer-label [data-html-fullscreen]:hover {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.utility-copy, .image-result-row a, .audio-trim-result a { color: var(--foreground); }
+.utility-copy:hover, .image-result-row a:hover, .audio-trim-result a:hover { color: var(--muted-foreground); }
+
+/* Directory cards and navigation use the official neutral surface language. */
+.site-header { background: var(--background); border-color: var(--border); box-shadow: none; }
+.header-inner { min-height: 64px; }
+.brand { color: var(--foreground); font-size: 22px; letter-spacing: -.055em; }
+.brand-dot, .header-note .icon { color: var(--muted-foreground); }
+.header-note, .favourites, .view-switch button, .directory-filter { color: var(--muted-foreground); }
+.favourites:hover, .favourites[aria-pressed="true"] { color: var(--foreground); }
+.directory-search { height: 40px; border-radius: var(--radius-md); background: var(--background); }
+.directory-search:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px rgb(161 161 170 / .14); }
+.directory-search kbd { border-radius: 4px; background: var(--muted); color: var(--muted-foreground); }
+.tool-carousel { margin-bottom: 28px; }
+.carousel-viewport {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  box-shadow: none;
+}
+.featured-slide { min-height: 248px; padding: 32px; background: var(--card); }
+.feature-copy { max-width: 720px; }
+.feature-copy h2 { color: var(--foreground); font-size: clamp(26px, 4vw, 36px); letter-spacing: -.04em; }
+.feature-copy p { color: var(--muted-foreground); }
+.feature-label { color: var(--muted-foreground); }
+.feature-art { display: none; }
+.feature-action { border-radius: var(--radius-md); background: var(--primary); color: var(--primary-foreground); box-shadow: none; }
+.feature-action:hover { background: #27272a; color: #fff; }
+.carousel-nav button, .carousel-toggle, .carousel-pill { box-shadow: none; }
+.tool-group { padding: 16px; border: 1px solid var(--border); background: var(--card); }
+.tool-group summary h2 { font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
+.tool-count { background: var(--muted); color: var(--muted-foreground); }
+.tool-grid { gap: 10px; }
+.directory-card {
+  min-height: 88px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  box-shadow: none;
+  transition: background-color .15s ease, border-color .15s ease;
+}
+.directory-card:hover { transform: none; border-color: #d4d4d8; background: #fafafa; box-shadow: none; }
+.tool-icon { border-radius: var(--radius-md); background: var(--muted); color: var(--foreground); }
+[data-tone] { --ink: #18181b; --tint: #f4f4f5; --wash: #e4e4e7; }
+.star-tool { border-radius: var(--radius-md); color: var(--muted-foreground); }
+.star-tool[aria-pressed="true"] { color: var(--foreground); }
+.directory-filter[aria-pressed="true"], .view-switch button[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.directory-empty { color: var(--foreground); }
+
+/* Tool pages, workspaces, tables and file rows follow the same radius scale. */
+.page-shell { padding-top: 24px; }
+.tool-heading { margin: 20px 0 22px; }
+.tool-heading h1 { font-size: 28px; font-weight: 650; letter-spacing: -.035em; }
+.tool-heading .tool-icon { background: var(--muted); color: var(--foreground); }
+.utility-panel { padding: 20px; border: 1px solid var(--border); }
+.utility-workspace { gap: 14px; }
+.drop, .pdf-drop, .image-drop, .archive-drop {
+  border-color: var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--muted);
+}
+.drop.is-dragging, .pdf-drop.is-dragging, .image-drop.is-dragging, .archive-drop.is-dragging {
+  border-color: var(--ring);
+  background: var(--accent);
+}
+.queue-row, .download-row, .pdf-file-row, .image-queue-row, .image-result-row,
+.audio-trim-result, .signature-row, .duplicate-queue-row, .archive-queue-row {
+  border-color: var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+}
+.progress-track, .progress-track span { border-radius: 999px; }
+.progress-track span { background: var(--primary); }
+.artwork-card, .artwork-drop, .shrink-settings, .combine-settings { border-radius: var(--radius-lg); }
+.html-viewer-frame, .html-viewer-toolbar, .html-viewer-label { border-color: var(--border); border-radius: var(--radius-md); box-shadow: none; }
+.html-viewer-toolbar, .html-viewer-label { background: var(--muted); }
+.html-viewer-toolbar select, .html-viewer-zoom button, .html-viewer-label [data-html-fullscreen] { border-radius: var(--radius-md); }
+
+/* Standard shadcn neutral dark theme remains available through the theme toggle. */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #09090b;
+  --foreground: #fafafa;
+  --card: #09090b;
+  --card-foreground: #fafafa;
+  --popover: #09090b;
+  --popover-foreground: #fafafa;
+  --primary: #fafafa;
+  --primary-foreground: #18181b;
+  --secondary: #27272a;
+  --secondary-foreground: #fafafa;
+  --muted: #27272a;
+  --muted-foreground: #a1a1aa;
+  --accent: #27272a;
+  --accent-foreground: #fafafa;
+  --destructive: #7f1d1d;
+  --destructive-foreground: #fafafa;
+  --border: #27272a;
+  --input: #27272a;
+  --ring: #71717a;
+}
+html[data-theme="dark"] .site-header,
+html[data-theme="dark"] .carousel-viewport,
+html[data-theme="dark"] .featured-slide,
+html[data-theme="dark"] .directory-card,
+html[data-theme="dark"] .surface-card,
+html[data-theme="dark"] .workspace,
+html[data-theme="dark"] .queue,
+html[data-theme="dark"] .progress,
+html[data-theme="dark"] .downloads,
+html[data-theme="dark"] .utility-panel,
+html[data-theme="dark"] .utility-output,
+html[data-theme="dark"] .html-viewer-toolbar,
+html[data-theme="dark"] .html-viewer-label {
+  color: var(--foreground);
+  background: var(--card);
+  border-color: var(--border);
+}
+html[data-theme="dark"] .directory-card:hover,
+html[data-theme="dark"] .tool-group,
+html[data-theme="dark"] .tool-icon,
+html[data-theme="dark"] .tool-count,
+html[data-theme="dark"] .directory-search kbd,
+html[data-theme="dark"] .html-viewer-toolbar select,
+html[data-theme="dark"] .html-viewer-zoom button,
+html[data-theme="dark"] .html-viewer-label [data-html-fullscreen] {
+  color: var(--foreground);
+  background: var(--secondary);
+  border-color: var(--border);
+}
+html[data-theme="dark"] .feature-copy h2,
+html[data-theme="dark"] .feature-copy p,
+html[data-theme="dark"] .tool-group summary h2,
+html[data-theme="dark"] .header-note,
+html[data-theme="dark"] .favourites,
+html[data-theme="dark"] .directory-filter,
+html[data-theme="dark"] .view-switch button,
+html[data-theme="dark"] .card-copy > span { color: var(--foreground); }
+html[data-theme="dark"] .button-outline,
+html[data-theme="dark"] .button-secondary,
+html[data-theme="dark"] .button-ghost,
+html[data-theme="dark"] .pdf-file-actions button,
+html[data-theme="dark"] .utility-field :is(input, textarea, select),
+html[data-theme="dark"] .directory-search {
+  color: var(--foreground);
+  background: var(--background);
+  border-color: var(--input);
+}
+html[data-theme="dark"] .button-primary,
+html[data-theme="dark"] .utility-actions button,
+html[data-theme="dark"] .button:not(.button-secondary):not(.button-outline):not(.button-ghost),
+html[data-theme="dark"] #convert,
+html[data-theme="dark"] #combineGo,
+html[data-theme="dark"] #shrinkGo,
+html[data-theme="dark"] #artApply {
+  color: var(--primary-foreground);
+  background: var(--primary);
+  border-color: var(--primary);
+}
+html[data-theme="dark"] .button-primary:hover:not(:disabled),
+html[data-theme="dark"] .utility-actions button:hover:not(:disabled) {
+  color: var(--primary-foreground);
+  background: #e4e4e7;
+}
+html[data-theme="dark"] .tool-icon, html[data-theme="dark"] .tool-heading .tool-icon { color: var(--foreground); }
+@media (max-width: 640px) {
+  :root { --page-gutter: 16px; }
+  .utility-panel { padding: 14px; }
+  .featured-slide { min-height: 220px; padding: 24px; }
+  .tool-group { padding: 12px; }
+}
