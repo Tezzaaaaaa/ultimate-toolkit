@@ -107,45 +107,88 @@ check(artworkSearchVariants({ artist: 'The Testers' }, 'Sunset Drive - The Teste
 const originalFetch = globalThis.fetch;
 const searchTerms = [];
 const appleRequests = [];
+const deezerEndpoints = [];
+const musicBrainzQueries = [];
 try {
   globalThis.fetch = async input => {
     const url = new URL(String(input));
     if (url.hostname === 'api.deezer.com') {
-      searchTerms.push(url.searchParams.get('q') || '');
-      return new Response(JSON.stringify({ data: [{ title: 'Halo', artist: { name: 'Beyonce' }, cover_xl: 'https://covers.test/halo.jpg' }] }),
+      const term = url.searchParams.get('q') || '';
+      searchTerms.push(term);
+      deezerEndpoints.push(url.pathname);
+      const data = /^(The Testers Sunset Drive|The Testers Wrong Tag Album)$/i.test(term)
+        ? []
+        : [{ title: 'Halo', artist: { name: 'Beyonce' }, cover_xl: 'https://covers.test/halo.jpg' }];
+      return new Response(JSON.stringify({ data }),
         { status: 200, headers: { 'content-type': 'application/json' } });
     }
+    if (url.hostname === 'musicbrainz.org') {
+      const query = url.searchParams.get('query') || '';
+      musicBrainzQueries.push(query);
+      return new Response(JSON.stringify({ recordings: [{
+        title: 'Sunset Drive', artistCredit: [{ name: 'The Testers' }],
+        releases: [{ id: '11111111-2222-3333-4444-555555555555', title: 'Demo Album', date: '2016' }]
+      }] }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
     if (!url.hostname.endsWith('itunes.apple.com')) throw new Error('Unexpected test request: ' + url.href);
-    searchTerms.push(url.searchParams.get('term') || '');
+    const appleTerm = url.searchParams.get('term') || '';
+    searchTerms.push(appleTerm);
     appleRequests.push({
+      term: appleTerm,
       entity: url.searchParams.get('entity'),
       limit: url.searchParams.get('limit'),
       country: url.searchParams.get('country')
     });
-    return new Response(JSON.stringify({ results: [
+    let appleRows = [
       { trackName: 'Sunset Drive', artistName: 'The Testers', collectionName: 'Demo Album', releaseDate: '2016-01-01', artworkUrl100: 'https://covers.test/good/100x100bb.jpg' },
       { trackName: 'Different Track', artistName: 'Other Artist', collectionName: 'Other Album', releaseDate: '2020-01-01', artworkUrl100: 'https://covers.test/other/100x100bb.jpg' }
-    ] }), { status: 200, headers: { 'content-type': 'application/json' } });
+    ];
+    if (/No Apple Match/i.test(appleTerm)) appleRows = [];
+    return new Response(JSON.stringify({ results: appleRows }), { status: 200, headers: { 'content-type': 'application/json' } });
   };
   const found = await findArtworkCandidates(
-    { artist: 'The Testers', title: 'Incorrect Tag' },
+    { artist: 'The Testers', title: 'Incorrect Tag', album: 'Demo Album' },
     { fileName: 'The Testers - Sunset Drive.mp3', providers: ['apple'] }
   );
   check(searchTerms.some(term => /Incorrect Tag/.test(term)) && searchTerms.some(term => /Sunset Drive/.test(term)),
     'automatic search sends metadata and filename-derived terms to the catalogue');
   check(appleRequests.length > 0 && appleRequests.every(request =>
-    ['album', 'song'].includes(request.entity) && request.limit === '25' && request.country === 'us') &&
-    appleRequests.some(request => request.entity === 'song') && appleRequests.some(request => request.entity === 'album'),
-    'Apple searches song and album catalogue paths with a 25-result US limit');
+    request.entity === 'album' && request.limit === '25' && request.country === 'us'),
+    'Apple mirrors Albumart.Digital with one US album-catalogue query shape');
+  const replicaSearch = await findArtworkCandidates(
+    { artist: 'The Testers', title: 'Sunset Drive', album: 'Demo Album' },
+    { providers: ['apple'] }
+  );
+  check(appleRequests.at(-1)?.term === 'The Testers Sunset Drive Demo Album' && replicaSearch.candidates.length > 0,
+    'the catalogue receives one plain-text query and its result order is preserved');
+  const fallbackProvider = await findArtworkCandidates(
+    { artist: 'No Apple Match', title: 'Unlisted Track' },
+    { providers: ['apple', 'deezer'] }
+  );
+  check(fallbackProvider.candidates.some(candidate => candidate.provider === 'deezer'),
+    'other providers are used only when the Apple-style catalogue query has no results');
   check(found.candidates.some(candidate => candidate.artist === 'Other Artist'),
     'normal search results are ranked instead of hidden by a strict similarity filter');
   check(found.candidates[0]?.artist === 'The Testers', 'the closest result remains at the top of the search list');
   const browsed = await findArtworkCandidates({ artist: 'The Testers' }, { mode: 'browse', providers: ['apple'] });
   check(browsed.candidates.some(candidate => candidate.artist === 'Other Artist'),
     'provider browse results are ranked rather than removed by a strict artist filter');
+  const tolerantRecording = await findArtworkCandidates(
+    { artist: 'The Testers', title: 'Sunset Drive', album: 'Wrong Tag Album' },
+    { providers: ['musicbrainz'] }
+  );
+  check(tolerantRecording.candidates.some(candidate => candidate.album === 'Demo Album') &&
+    musicBrainzQueries.some(query => !/release:/i.test(query)),
+    'a stale album tag does not block an exact recording lookup');
+  const forgivingDeezer = await findArtworkCandidates(
+    { artist: 'The Testers', title: 'Sunset Drive', album: 'Wrong Tag Album' },
+    { providers: ['deezer'] }
+  );
+  check(forgivingDeezer.candidates.length > 0 && deezerEndpoints.includes('/search/track') && searchTerms.includes('Sunset Drive'),
+    'Deezer can find a track without requiring a possibly stale album tag');
   const singleWord = await findArtworkCandidates({ title: 'Halo' }, { providers: ['deezer'] });
-  check(singleWord.candidates.length === 1 && searchTerms.includes('Halo'),
-    'a single-word track title still gets a normal catalogue search');
+  check(singleWord.candidates.length === 1 && searchTerms.includes('Halo') && deezerEndpoints.includes('/search/track'),
+    'a single-word title uses Deezer track search and returns the track album art');
 } catch (error) {
   check(false, 'metadata and filename search integration runs: ' + error.message);
 } finally {
