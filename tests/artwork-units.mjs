@@ -2,7 +2,7 @@
 // Apple Music link parsing, the artwork size upgrade, filename guessing and
 // candidate ranking. Run with `npm run test:artwork-units`.
 
-import { parseAppleMusicUrl, appleArtworkUrl, guessFromFileName, scoreCandidate, similarity,
+import { parseAppleMusicUrl, appleArtworkUrl, guessFromFileName, artworkSearchVariants, findArtworkCandidates, scoreCandidate, similarity,
   closeness, isConfidentCandidate, isRelevantCandidate, isSearchable } from '../src/artwork/artwork.js';
 
 const failures = [];
@@ -88,6 +88,65 @@ check(isRelevantCandidate({ artist: 'X', album: 'Compilation', title: 'Sunset Dr
   'a title-only browse keeps releases containing that track');
 check(!isRelevantCandidate({ artist: 'X', album: 'Compilation', title: 'Other Song' }, { title: 'Sunset Drive' }),
   'a title-only browse rejects other tracks');
+
+// --- filename + metadata search, normal-results behavior --------------------
+const variants = artworkSearchVariants(
+  { artist: 'The Testers', title: 'Incorrect Tag' },
+  'The Testers - Sunset Drive.mp3'
+);
+check(variants.length === 2 && variants[0].title === 'Incorrect Tag' && variants[1].title === 'Sunset Drive',
+  'metadata and a conflicting artist-title filename both remain searchable');
+check(artworkSearchVariants({ artist: 'The Testers' }, 'The Testers - Sunset Drive.mp3')[0].title === 'Sunset Drive',
+  'the filename supplies a missing title alongside tagged artist metadata');
+check(artworkSearchVariants({ artist: 'The Testers' }, 'Sunset Drive - The Testers.mp3').some(variant => variant.title === 'Sunset Drive'),
+  'the filename parser handles track-first names when tags identify the artist');
+
+const originalFetch = globalThis.fetch;
+const searchTerms = [];
+const appleRequests = [];
+try {
+  globalThis.fetch = async input => {
+    const url = new URL(String(input));
+    if (url.hostname === 'api.deezer.com') {
+      searchTerms.push(url.searchParams.get('q') || '');
+      return new Response(JSON.stringify({ data: [{ title: 'Halo', artist: { name: 'Beyonce' }, cover_xl: 'https://covers.test/halo.jpg' }] }),
+        { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    if (!url.hostname.endsWith('itunes.apple.com')) throw new Error('Unexpected test request: ' + url.href);
+    searchTerms.push(url.searchParams.get('term') || '');
+    appleRequests.push({
+      entity: url.searchParams.get('entity'),
+      limit: url.searchParams.get('limit'),
+      country: url.searchParams.get('country')
+    });
+    return new Response(JSON.stringify({ results: [
+      { trackName: 'Sunset Drive', artistName: 'The Testers', collectionName: 'Demo Album', releaseDate: '2016-01-01', artworkUrl100: 'https://covers.test/good/100x100bb.jpg' },
+      { trackName: 'Different Track', artistName: 'Other Artist', collectionName: 'Other Album', releaseDate: '2020-01-01', artworkUrl100: 'https://covers.test/other/100x100bb.jpg' }
+    ] }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const found = await findArtworkCandidates(
+    { artist: 'The Testers', title: 'Incorrect Tag' },
+    { fileName: 'The Testers - Sunset Drive.mp3', providers: ['apple'] }
+  );
+  check(searchTerms.some(term => /Incorrect Tag/.test(term)) && searchTerms.some(term => /Sunset Drive/.test(term)),
+    'automatic search sends metadata and filename-derived terms to the catalogue');
+  check(appleRequests.length > 0 && appleRequests.every(request =>
+    request.entity === 'album' && request.limit === '25' && request.country === 'us'),
+    'Apple catalogue queries use the verified US album-search shape and result limit');
+  check(found.candidates.some(candidate => candidate.artist === 'Other Artist'),
+    'normal search results are ranked instead of hidden by a strict similarity filter');
+  check(found.candidates[0]?.artist === 'The Testers', 'the closest result remains at the top of the search list');
+  const browsed = await findArtworkCandidates({ artist: 'The Testers' }, { mode: 'browse', providers: ['apple'] });
+  check(browsed.candidates.some(candidate => candidate.artist === 'Other Artist'),
+    'provider browse results are ranked rather than removed by a strict artist filter');
+  const singleWord = await findArtworkCandidates({ title: 'Halo' }, { providers: ['deezer'] });
+  check(singleWord.candidates.length === 1 && searchTerms.includes('Halo'),
+    'a single-word track title still gets a normal catalogue search');
+} catch (error) {
+  check(false, 'metadata and filename search integration runs: ' + error.message);
+} finally {
+  globalThis.fetch = originalFetch;
+}
 
 if (failures.length) {
   console.error('\n' + failures.length + ' artwork unit check(s) failed:\n- ' + failures.join('\n- '));

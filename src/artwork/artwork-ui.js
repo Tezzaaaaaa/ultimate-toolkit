@@ -228,9 +228,13 @@ async function showNoCandidates(query, found = {}) {
     return;
   }
   artSearchHint.textContent = clean(query.artist) || clean(query.album) || clean(query.title)
-    ? 'Nothing matched closely enough, so no random covers are shown. Correct the details below and search again.'
+    ? 'No catalogue results came back for that search. Correct the details below and search again.'
     : 'This file has no tags. Type the song title and artist, or the album name, and search again.';
-  setStatus((described ? 'No cover matched ' + described + ' closely enough.' : 'This file has no title, artist or album to search with.') +
+  if (found.filenameQuery) {
+    const filenameTerms = [found.filenameQuery.artist, found.filenameQuery.title].filter(Boolean).join(' – ');
+    if (filenameTerms) artSearchHint.textContent += ' The filename was also searched as “' + filenameTerms + '”.';
+  }
+  setStatus((described ? 'No catalogue results came back for ' + described + '.' : 'This file has no title, artist or album to search with.') +
     ' Add a song title and artist below, search again, or use an image URL or Apple Music link.', 'warn');
 }
 
@@ -346,11 +350,15 @@ function renderCandidates(found) {
     ? 'Artwork already in the file · ' + candidates.length
     : browsing
       ? 'Every release found for ' + (subject || 'this search') + ' · ' + candidates.length
-      : 'Suggested covers · ' + candidates.length;
+      : 'Search results · ' + candidates.length;
+  if (!browsing && found.filenameQuery) {
+    const filenameTerms = [found.filenameQuery.artist, found.filenameQuery.title].filter(Boolean).join(' – ');
+    if (filenameTerms) artSearchHint.textContent = 'Also searched the filename as “' + filenameTerms + '”. Results are ranked; pick the cover that matches.';
+  }
   artGrid.classList.toggle('artwork-grid-many', candidates.length > 6);
   renderCards();
-  // A loose match is never auto-chosen: the first result is only preselected
-  // when it is clearly the right release.
+  // Search results stay visible even for an imperfect match. Preselect only a
+  // strong combined match; the user still confirms the cover before embedding.
   const best = candidates[0];
   if (browsing) {
     // Browsing is a list to choose from, so nothing is preselected and nothing
@@ -360,10 +368,10 @@ function renderCandidates(found) {
       : 'Pick the cover you want, or change the details and search again.';
     setStatus('Found ' + candidates.length + ' release' + (candidates.length === 1 ? '' : 's') +
       (subject ? ' for ' + subject : '') + '. Pick the cover you want.', 'ok');
-  } else if (best && (best.provider === 'file' || best.score >= 2.5)) selectCandidate(best);
+  } else if (best && (best.provider === 'file' || best.score >= 5)) selectCandidate(best);
   else {
-    setStatus('Found ' + candidates.length + ' possible cover' + (candidates.length === 1 ? '' : 's') +
-      (query.artist || query.title ? ' for ' + [query.artist, query.title].filter(Boolean).join(' – ') : '') +
+    setStatus('Search returned ' + candidates.length + ' cover result' + (candidates.length === 1 ? '' : 's') +
+      (query.artist || query.title ? ' for ' + [query.artist, query.album, query.title].filter(Boolean).join(' – ') : '') +
       '. Pick the right one below.', 'warn');
   }
 }
