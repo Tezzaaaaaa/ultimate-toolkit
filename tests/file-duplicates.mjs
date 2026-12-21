@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import { DUPLICATE_LIMITS, byteArraysEqual, groupByFileSize, groupByDigest, findDuplicateFiles } from '../src/files/duplicates.js';
+const makeFile = (name, content) => {
+  const blob = new Blob([content]);
+  return Object.defineProperties(blob, { name: { value: name }, lastModified: { value: 0 } });
+};
+assert.equal(byteArraysEqual(new Uint8Array([1, 2, 3]), new Uint8Array([1, 2, 3])), true);
+assert.equal(byteArraysEqual(new Uint8Array([1, 2, 3]), new Uint8Array([1, 2, 4])), false);
+assert.equal(byteArraysEqual(new Uint8Array([1]), new Uint8Array([1, 2])), false);
+assert.equal(groupByFileSize([{ size: 3 }, { size: 3 }, { size: 5 }]).length, 1);
+assert.equal(groupByDigest([{ digest: 'x' }, { digest: 'x' }, { digest: 'y' }]).length, 1);
+const sameA = makeFile('a.bin', 'same bytes'), sameB = makeFile('copy.bin', 'same bytes');
+const sameSizeOther = makeFile('other.bin', 'different!');
+const uniqueSize = makeFile('unique.bin', 'different length!');
+const progress = [];
+const result = await findDuplicateFiles([sameA, sameB, sameSizeOther, uniqueSize], (i, total) => progress.push([i, total]));
+assert.equal(result.filesChecked, 4);
+assert.equal(result.candidatesHashed, 3);
+assert.equal(result.duplicates.length, 1);
+assert.deepEqual(result.duplicates[0].map(file => file.name), ['a.bin', 'copy.bin']);
+assert.deepEqual(progress, [[1, 3], [2, 3], [3, 3]]);
+const none = await findDuplicateFiles([makeFile('one', 'a'), makeFile('two', 'different')]);
+assert.equal(none.candidatesHashed, 0);
+assert.equal(none.duplicates.length, 0);
+await assert.rejects(() => findDuplicateFiles(Array.from({ length: DUPLICATE_LIMITS.maxFiles + 1 }, () => makeFile('x', 'x'))), /no more than 100/);
+console.log('Exact duplicate detection, size filtering, SHA-256 grouping and binary confirmation passed.');

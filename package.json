@@ -17,23 +17,35 @@
     "test:artwork": "node tests/artwork.mjs",
     "test:offline": "node tests/offline-conversion.mjs",
     "test:combine": "node tests/combine.mjs",
-    "test:combine-e2e": "node tests/combine-e2e.mjs"
+    "test:combine-e2e": "node tests/combine-e2e.mjs",
+    "test:toolbox": "node tests/toolbox-units.mjs",
+    "test:pdf": "node tests/pdf-tools.mjs",
+    "test:image-tools": "node tests/image-tools.mjs",
+    "test:audio-trim": "node tests/audio-trim.mjs",
+    "test:file-signatures": "node tests/file-signatures.mjs",
+    "test:file-duplicates": "node tests/file-duplicates.mjs",
+    "test:archive": "node tests/archive-tools.mjs",
+    "test:spreadsheet": "node tests/spreadsheet-engine.mjs",
+    "test:all": "npm run test:toolbox && npm run test:pdf && npm run test:image-tools && npm run test:audio-trim && npm run test:file-signatures && npm run test:file-duplicates && npm run test:archive && npm run test:spreadsheet && npm run test:shrink-all && npm run test:artwork-units && npm run test:combine"
   },
   "dependencies": {
+    "@e965/xlsx": "^0.20.3",
     "@ffmpeg/core": "0.12.10",
     "@ffmpeg/ffmpeg": "0.12.15",
     "@ffmpeg/util": "0.12.2",
     "@fontsource/dm-sans": "5.3.0",
     "@fontsource/manrope": "5.3.0",
-    "fflate": "0.8.2",
+    "fflate": "^0.8.4",
     "jszip": "3.10.1",
     "pdf-lib": "1.17.1",
     "pdfjs-dist": "4.10.38",
-    "pptxgenjs": "3.12.0",
-    "xlsx": "0.18.5"
+    "pptxgenjs": "3.12.0"
   },
   "devDependencies": {
     "esbuild": "0.25.0",
-    "playwright": "1.51.1"
+    "playwright": "^1.66.1"
+  },
+  "overrides": {
+    "image-size": "2.0.3"
   }
 }

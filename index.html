@@ -6,14 +6,19 @@
 <meta name="theme-color" content="#ffffff">
 <meta name="description" content="Convert, combine and shrink files, edit album artwork, and use text, number, design and developer tools in your browser.">
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="./site.webmanifest">
 <title>Ultimate Toolkit — Everyday tools, all in one place</title>
 <link rel="stylesheet" href="./styles.css">
+<script>try{const saved=localStorage.getItem('convert.theme');document.documentElement.dataset.theme=saved==='dark'||saved==='light'?saved:(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{document.documentElement.dataset.theme='light'}</script>
 </head>
 <body>
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2.6 2.97 6.02 6.65.97-4.81 4.68 1.14 6.62L12 17.76 6.05 20.9l1.14-6.62-4.81-4.68 6.65-.97L12 2.6Z" stroke-linejoin="round"/></symbol>
   <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.7" cy="10.7" r="7.5"/><path d="m16.3 16.3 4.6 4.6"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/></symbol>
   <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
   <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
   <symbol id="i-sparkle" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 0c2.4 8.8 3.2 9.6 12 12-8.8 2.4-9.6 3.2-12 12-2.4-8.8-3.2-9.6-12-12C8.8 9.6 9.6 8.8 12 0Z"/></symbol>
@@ -39,16 +44,29 @@
     </a>
     <label class="directory-search">
       <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
-      <input id="toolSearch" type="search" placeholder="Search tools or formats…" autocomplete="off" aria-label="Search tools" aria-keyshortcuts="/" aria-controls="directoryGrid">
+      <input id="toolSearch" type="search" list="toolSearchSuggestions" placeholder="Search tools or formats…" autocomplete="off" aria-label="Search tools" aria-keyshortcuts="/" aria-controls="directoryGrid">
       <kbd aria-hidden="true">/</kbd>
     </label>
+    <datalist id="toolSearchSuggestions">
+      <option value="make this video smaller"></option>
+      <option value="turn PDF into Word"></option>
+      <option value="remove duplicate lines"></option>
+      <option value="CSV to JSON"></option>
+      <option value="generate a strong password"></option>
+    </datalist>
     <div class="header-links">
-      <span class="header-note" title="Files are processed in your browser. Album art searches use online catalogues.">
-        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-3.8 8-10.4V5.3L12 2 4 5.3v6.3C4 18.2 12 22 12 22Z"/><path d="m8.7 11.8 2.2 2.2 4.5-4.7"/></svg>
-        Private &amp; local
+      <span class="header-note" id="offlineStatus" role="status" aria-live="polite" title="Files are processed locally. Offline tools become available after the app cache is ready.">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01"/></svg>
+        Preparing offline tools
       </span>
+      <button id="recentTools" class="favourites" type="button" aria-pressed="false" aria-controls="directoryGrid" title="Recently used tools">
+        <svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg> Recent
+      </button>
       <button id="favourites" class="favourites" type="button" aria-pressed="false" aria-controls="directoryGrid">
         <svg class="icon" aria-hidden="true"><use href="#i-star"/></svg> Favourites
+      </button>
+      <button id="themeToggle" class="theme-toggle" type="button" aria-label="Switch to dark theme" title="Switch theme" aria-pressed="false">
+        <svg class="icon theme-sun" aria-hidden="true"><use href="#i-sun"/></svg><svg class="icon theme-moon" aria-hidden="true"><use href="#i-moon"/></svg>
       </button>
     </div>
   </div>
@@ -148,7 +166,7 @@
     <a class="back-link" id="backToTools" href="#tool-directory"><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg> Back to tools</a>
     <div class="tool-heading">
       <div id="toolIcon"></div>
-      <div><h1 id="toolTitle" tabindex="-1" aria-describedby="toolDescription"></h1><p id="toolDescription"></p></div>
+      <div><h1 id="toolTitle" tabindex="-1" aria-describedby="toolDescription"></h1><p id="toolDescription"></p><p class="tool-capability" id="toolCapability" role="note"></p></div>
     </div>
     <section class="utility-panel surface-card" id="utilityPanel" aria-labelledby="toolTitle" hidden></section>
     <div id="converter" data-workspace hidden>
