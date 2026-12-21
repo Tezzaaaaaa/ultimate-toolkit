@@ -125,36 +125,33 @@ The artwork section finds the right cover for an audio file and writes it into t
 download.
 
 1. Drop in an audio file. Its tags are read locally; the file itself never leaves the device.
-2. The tags (or, for an untagged file, the filename) are used to search Apple Music, MusicBrainz and
-   the Cover Art Archive, Deezer and Wikipedia. Candidates are scored against the file's title,
-   artist and album, and the best match is preselected.
-3. Results are filtered, not just sorted: a cover is only offered when it actually agrees with the
-   file. A same-titled release by another artist, or the right song on a different album, is
-   discarded, and a vague search (a title alone, or a filename like `audio_2024_05_01`) is not run at
-   all rather than filling the grid with unrelated covers. Deluxe/live/remastered editions of the
-   right release still count as a match. A file that already has artwork offers its own cover first,
-   so nothing is replaced by accident.
-4. If nothing matches, the tool shows the **song title, artist and album** it searched for and lets
-   you correct them and search again — so a file with no tags, a typo or an awkward title can still
-   be matched by typing what the track actually is.
-   Typing into those fields **browses** instead of matching: an artist on its own lists every album
-   that artist has (Deezer's artist catalogue, MusicBrainz releases and Apple's album catalogue), a
-   song title lists the releases containing it, and both can be combined. Browsing filters by
-   *relevance* — results must be by that artist — so the list is a discography, not noise, and
-   nothing is preselected.
+2. The search combines useful embedded title/artist/album tags with artist and title hints parsed
+   from the filename. If the filename and tags disagree, it searches both variants instead of
+   silently ignoring the filename or insisting on an exact tag match.
+3. Apple Music, MusicBrainz/Cover Art Archive, Deezer and Wikipedia results are shown as a ranked
+   search-results list. A less-than-perfect match is not discarded just because its title or artist
+   differs slightly; choose the right cover yourself before embedding. Vague date/camera filenames
+   are still ignored. If the file already has artwork, that image is offered first and nothing is
+   replaced automatically.
+4. The **song title, artist and album** fields show what was searched and can be corrected. Typing
+   into those fields performs a regular catalogue browse: an artist can list their releases, a song
+   title can find releases containing it, and fields can be combined. Browse results are ranked but
+   never preselected.
 5. Still nothing? Paste an **Apple Music link** (the same idea as the
    [Apple Music Artwork Finder](https://bendodson.com/projects/apple-music-artwork-finder/)) and the
    artwork is taken straight from that release, or paste any image URL.
 6. Pick a cover and press **Embed artwork**. The image is centre-cropped to a square, resized to
    1000 px and re-encoded, so oversized or oddly shaped covers are handled.
 
-Apple Music is the first service searched because its catalogue is the largest of the free ones. The
-search is deliberately narrow: Apple is queried with the artist plus the album or track, and never
-with the artist alone (that returns every other release by that artist). Its
-store API is keyless, and the 100 px thumbnail it returns is rewritten to the 3000 px
-`…/3000x3000bb.jpg` file before download. If a storefront does not list a release, the search retries
-across several regions; the same link reading powers the Apple Music link box, which accepts album,
-song, artist, music-video, playlist and curator URLs.
+Apple Music is searched first because its catalogue is broad. The query combines the available
+artist, title and album as ordinary text, then requests album results. This follows the verified
+Albumart.Digital pattern: one free-text query against Apple's US album catalogue, returning up to 25
+ranked results. That service uses Apple's authenticated Music API; this static app uses the keyless
+iTunes Search endpoint for a similar query without embedding private credentials. The iTunes endpoint
+does not expose the authenticated API's `topResults` option, so exact ranking parity is not claimed.
+If only an artist is known, its album catalogue is still searched. Returned 100 px thumbnails are
+upgraded to the 3000 px `…/3000x3000bb.jpg` image before download. The Apple Music link box also
+accepts album, song, artist, music-video, playlist and curator URLs.
 
 The audio is never re-encoded when the container has a native writer, and existing tags are kept:
 only the artwork frame is replaced, plus any title/artist/album field that was missing and can be
@@ -225,7 +222,7 @@ Files are selected and processed in the browser. The app does not implement a fi
 
 Open the site once while online and wait for the service worker to finish installing the offline cache. Subsequent visits and conversions can run without a network connection. The FFmpeg WebAssembly engine, its worker and the UI fonts are served locally; conversion does not call a CDN.
 
-`npm run test:toolbox` checks registry validation, natural-language search, CSV/JSON and text transformations, diff ordering, dates, timestamps, password randomness and Markdown escaping. `npm run test:pdf` generates and reopens real PDFs to cover merge, extraction, rotation, numbering, watermarks, metadata and page-range validation. `npm run test:image-tools` checks output sizing and orientation math; `npm run test:audio-trim` checks PCM sample conversion and WAV headers; `npm run test:file-signatures` checks common magic-byte detection and mismatch reporting; `npm run test:file-duplicates` verifies size filtering, SHA-256 grouping and exact byte comparison. `npm run test:archive` covers ZIP creation, path safety, extraction and CRC validation; `npm run test:spreadsheet` exercises the spreadsheet engine round trip and a prototype-pollution regression. `npm run test:shrink-all`, `npm run test:combine` and `npm run test:artwork-units` cover the maintained file workflows. For browser-level offline regression, install the Playwright Chromium browser with `npx playwright install chromium`, build with `npm run build`, then run `npm run test:offline`; it tests conversions with networking disabled. Run `npm run fixtures` first if the sample files are missing (it needs the FFmpeg CLI).
+`npm run test:toolbox` checks registry validation, natural-language search, CSV/JSON and text transformations, diff ordering, dates, timestamps, password randomness and Markdown escaping. `npm run test:pdf` generates and reopens real PDFs to cover merge, extraction, rotation, numbering, watermarks, metadata and page-range validation. `npm run test:image-tools` checks output sizing and orientation math; `npm run test:audio-trim` checks PCM sample conversion and WAV headers; `npm run test:file-signatures` checks common magic-byte detection and mismatch reporting; `npm run test:file-duplicates` verifies size filtering, SHA-256 grouping and exact byte comparison. `npm run test:archive` covers ZIP creation, path safety, extraction and CRC validation; `npm run test:spreadsheet` exercises the spreadsheet engine round trip and a prototype-pollution regression. `npm run test:artwork-units` covers album-art filename/tag query variants and ranked catalogue results alongside Apple Music links; `npm run test:shrink-all` and `npm run test:combine` cover the maintained file workflows. For browser-level offline regression, install the Playwright Chromium browser with `npx playwright install chromium`, build with `npm run build`, then run `npm run test:offline`; it tests conversions with networking disabled. Run `npm run fixtures` first if the sample files are missing (it needs the FFmpeg CLI).
 
 ## Run locally
 

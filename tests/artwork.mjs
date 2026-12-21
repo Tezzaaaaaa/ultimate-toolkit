@@ -17,12 +17,15 @@ const server=createServer(async(req,res)=>{try{
   res.writeHead(200,{'Content-Type':types[extname(file)]||'application/octet-stream'});
   res.end(await readFile(file));
 }catch{if(!res.headersSent){res.writeHead(404);res.end();}}});
-await new Promise(ok=>server.listen(4175,'127.0.0.1',ok));
+await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
+const origin=`http://127.0.0.1:${server.address().port}`;
 await mkdir(downloads,{recursive:true});
 
 const engine=process.env.PLAYWRIGHT_BROWSER==='webkit'?webkit:chromium;
 // CHROME lets a sandbox use a pre-installed Chromium instead of Playwright's copy.
-const browser=await engine.launch({headless:true,...(process.env.CHROME?{executablePath:process.env.CHROME}:{}),...(engine===chromium?{args:['--no-sandbox']}:{})});
+let browser;
+try { browser=await engine.launch({headless:true,...(process.env.CHROME?{executablePath:process.env.CHROME}:{}),...(engine===chromium?{args:['--no-sandbox']}:{})}); }
+catch(error) { server.close(); throw error; }
 const failures=[];
 const note=(ok,message)=>{if(!ok)failures.push(message);console.log((ok?'PASS: ':'FAIL: ')+message);};
 
@@ -42,14 +45,18 @@ try{
   // Apple's store API does not always allow a cross-origin fetch. Those requests
   // are aborted here so the JSONP fallback is the only way through, exactly as in
   // a browser that is blocked.
-  // The artist's discography: deliberately includes releases whose names have
-  // nothing to do with the search, plus one album by someone else to be rejected.
+  // The artist search includes unrelated album names and a fuzzy result by another
+  // artist; result ranking should keep the exact artist's catalogue at the top.
   const discography=[
     {collectionName:'Midnight City',artistName:'Obscure Act',releaseDate:'2019-01-01T07:00:00Z',artworkUrl100:'https://artwork.test/apple/100x100bb.jpg'},
     {collectionName:'Neon Lights',artistName:'Obscure Act',releaseDate:'2020-02-01T07:00:00Z',artworkUrl100:'https://artwork.test/apple/100x100bb.jpg'},
     {collectionName:'Greatest Hits',artistName:'Obscure Act',releaseDate:'2021-03-01T07:00:00Z',artworkUrl100:'https://artwork.test/apple/100x100bb.jpg'},
     {collectionName:'Live at the Basement',artistName:'Obscure Act',releaseDate:'2022-04-01T07:00:00Z',artworkUrl100:'https://artwork.test/apple/100x100bb.jpg'},
     {collectionName:'Wrong Record',artistName:'Other Band',releaseDate:'2018-01-01T07:00:00Z',artworkUrl100:'https://artwork.test/apple/100x100bb.jpg'}
+  ];
+  const sunsetResults=[
+    {trackName:'Sunset Drive',artistName:'The Testers',collectionName:'Demo Album',releaseDate:'2016-05-01T07:00:00Z',artworkUrl100:'https://artwork.test/apple/100x100bb.jpg'},
+    {trackName:'Sunset Drive',artistName:'Another Band',collectionName:'Sunset Record',releaseDate:'2018-05-01T07:00:00Z',artworkUrl100:'https://artwork.test/apple/100x100bb.jpg'}
   ];
   let blockFetch=true;
   await context.route('https://itunes.apple.com/**',async route=>{
@@ -66,21 +73,15 @@ try{
       const wrap=results=>route.fulfill({status:200,contentType:'text/javascript',body:callback+'('+JSON.stringify({resultCount:results.length,results})+');'});
       if(entity==='album'&&/^obscure act$/.test(term))return wrap(discography);
       if(url.pathname.endsWith('/lookup'))return wrap([{trackName:'Sunset Drive',artistName:'The Testers',collectionName:'Demo Album',releaseDate:'2016-05-01T07:00:00Z',artworkUrl100:'https://artwork.test/apple/100x100bb.jpg'}]);
-      if(entity==='song'){
-        // A vague term ("2024 05 01") must not match: real services do return
-        // junk for those, and the tool has to reject it.
-        return wrap(/sunset drive/.test(term)?[{trackName:'Sunset Drive',artistName:'The Testers',collectionName:'Demo Album',releaseDate:'2016-05-01T07:00:00Z',artworkUrl100:'https://artwork.test/apple/100x100bb.jpg'}]:[]);
-      }
+      if(entity==='song') return wrap(/sunset drive/.test(term) ? sunsetResults : []);
       if(entity==='album'&&/neon lights/.test(term))return wrap([{collectionName:'Midnight City',artistName:'Obscure Act',releaseDate:'2019-01-01T07:00:00Z',artworkUrl100:'https://artwork.test/apple/100x100bb.jpg'}]);
       return wrap([]);
     }
     const entity=url.searchParams.get('entity');
     const term=(url.searchParams.get('term')||'').toLowerCase();
     if(entity==='song'){
-      if(!/sunset drive/.test(term))return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({resultCount:0,results:[]})});
-      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({resultCount:1,results:[
-        {trackName:'Sunset Drive',artistName:'The Testers',collectionName:'Demo Album',releaseDate:'2016-05-01T07:00:00Z',artworkUrl100:'https://artwork.test/apple/100x100bb.jpg'}
-      ]})});
+      const results=/sunset drive/.test(term)?sunsetResults:[];
+      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({resultCount:results.length,results})});
     }
     if(entity==='album'&&/^obscure act$/.test(term))return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({resultCount:discography.length,results:discography})});
     if(entity==='album'){
@@ -88,8 +89,8 @@ try{
       // so the album and artist fallbacks still get exercised.
       if(term.includes('other'))return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({resultCount:0,results:[]})});
       // The typed search: "Neon Lights" by Obscure Act lives on "Midnight City".
-      // Note the album name does not contain the title, so only a real
-      // artist+title agreement gets this through the filter.
+      // The album name does not contain the title, but the result still belongs
+      // in a normal search list and is ranked by its matching artist.
       if(/neon lights/.test(term)){
         return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({resultCount:1,results:[
           {collectionName:'Midnight City',artistName:'Obscure Act',releaseDate:'2019-01-01T07:00:00Z',artworkUrl100:'https://artwork.test/apple/100x100bb.jpg'}
@@ -99,15 +100,23 @@ try{
     }
     return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({resultCount:0,results:[]})});
   });
-  await context.route('https://musicbrainz.org/**',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({recordings:[
-    {title:'Sunset Drive',artistCredit:[{name:'The Testers'}],releases:[{id:'11111111-2222-3333-4444-555555555555',title:'Demo Album',date:'2016'}]}
-  ]})}));
-  await context.route('https://api.deezer.com/**',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({data:[{title:'Demo Album',artist:{name:'The Testers'},cover_xl:'https://artwork.test/deezer/cover.jpg'}]})}));
+  await context.route('https://musicbrainz.org/**',route=>{
+    const query=new URL(route.request().url()).searchParams.get('query')||'';
+    const recordings=/sunset drive/i.test(query)?[
+      {title:'Sunset Drive',artistCredit:[{name:'The Testers'}],releases:[{id:'11111111-2222-3333-4444-555555555555',title:'Demo Album',date:'2016'}]}
+    ]:[];
+    return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({recordings})});
+  });
+  await context.route('https://api.deezer.com/**',route=>{
+    const url=new URL(route.request().url()),term=(url.searchParams.get('q')||'').toLowerCase();
+    const data=/sunset drive|the testers|demo album/.test(term)?[{title:'Demo Album',artist:{name:'The Testers'},cover_xl:'https://artwork.test/deezer/cover.jpg'}]:[];
+    return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({data})});
+  });
   await context.route('https://en.wikipedia.org/**',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({query:{pages:{1:{title:'Demo Album',thumbnail:{source:'https://artwork.test/wiki/cover.jpg',width:900}}}}})}));
   await context.route('https://coverartarchive.org/**',route=>route.fulfill({status:200,contentType:'image/jpeg',body:cover}));
   await context.route('https://artwork.test/**',route=>route.fulfill({status:200,contentType:'image/jpeg',body:cover}));
 
-  await page.goto('http://127.0.0.1:4175/',{waitUntil:'domcontentloaded',timeout:60000});
+  await page.goto(origin+'/',{waitUntil:'domcontentloaded',timeout:60000});
 
   await page.locator('.directory-card[href="#artwork"]').click();
 
@@ -234,18 +243,17 @@ try{
   note(magic==='fLaC','a FLAC file named .mp3 keeps its FLAC container');
   assertTagsAndArtwork(mislabelled,tagged);
 
-  // Nothing matches: the tool has to ask for the text and then find the cover
-  // once it is typed in. This is the case the Apple Music Artwork Finder exists
-  // for, so it is the one that must never dead-end.
+  // The filename is included in the lookup even when no tags exist. This test
+  // filename has no catalogue result, so users can correct it and search again.
   const cards=await attach('fixture-untagged.mp3');
-  note(cards===0,'an untagged file with no match asks for the song details');
-  note((await page.locator('#artSearchTitle').inputValue())==='' && (await page.locator('#artSearchAlbum').inputValue())==='',
-    'an untagged file starts with no invented title or album');
+  note(cards===0,'an untagged file with no catalogue hit offers the search fields');
+  note((await page.locator('#artSearchTitle').inputValue()==='fixture-untagged' && (await page.locator('#artSearchAlbum').inputValue()==='')),
+    'a useful filename guess is shown instead of being discarded');
   const searchVisible=await page.locator('#artSearch').isVisible();
-  note(searchVisible,'the song title, artist and album fields are offered when the lookup fails');
-  note(/Not enough detail to search with|Type the song title and artist/.test(await page.locator('#artStatus').textContent()+await page.locator('#artSearchHint').textContent()),
-    'the failure message says what to type, instead of showing random covers');
-  note(await page.locator('.artwork-card').count()===0, 'no random covers are offered for a vague file');
+  note(searchVisible,'the song title, artist and album fields are offered when the lookup has no results');
+  note(/No catalogue results came back/.test(await page.locator('#artStatus').textContent()+await page.locator('#artSearchHint').textContent()),
+    'the empty result set is described as a search miss, not an insufficient-tag error');
+  note(await page.locator('.artwork-card').count()===0, 'an empty catalogue response does not invent cover results');
   await page.locator('#artSearchTitle').fill('Neon Lights');
   await page.locator('#artSearchArtist').fill('Obscure Act');
   await page.locator('#artSearchGo').click();
@@ -259,15 +267,13 @@ try{
   await page.waitForFunction(()=>!document.querySelector('#artResult').hidden||document.querySelector('#artStatus').dataset.tone==='error',null,{timeout:120000});
   note(!(await page.locator('#artResult').evaluate(element=>element.hidden)),'the cover found from typed details can be embedded');
 
-  // Junk rejection: a well-tagged file queried against providers that return
-  // same-titled releases by other artists must show only the real match, and a
-  // title-only file must show nothing at all rather than random covers.
+  // Normal catalogue results remain visible even when one result is a weaker
+  // artist match; the better tag match should still rank first.
   await attach('fixture-tagged.mp3');
   const grid=await page.locator('.artwork-card small').allTextContents();
   note(grid.length>0,'the real match is still found');
-  note(grid.every(text=>/The Testers/.test(text)),'covers by other artists with a similar title are rejected');
-  // The ranking rules themselves are unit-tested in tests/artwork-units.mjs;
-  // here the point is that the grid the browser shows obeys them.
+  note(grid.some(text=>/Another Band/.test(text)),'a weaker provider result is shown instead of hard-filtered away');
+  note(/The Testers/.test(grid[0]||''),'the closest artist match ranks first');
 
   // Browsing: an artist on its own lists every album by that artist.
   await page.locator('#artSearchTitle').fill('');
@@ -280,8 +286,9 @@ try{
   note(browsed.includes('Live at the Basement')&&browsed.includes('Greatest Hits'),
     'albums with unrelated names are included when browsing an artist');
   const browsedArtists=await page.locator('.artwork-card small').allTextContents();
-  note(browsedArtists.every(text=>/Obscure Act/.test(text)),'every browsed cover is by that artist');
-  note(!browsed.includes('Wrong Record'),'another artist\'s album is not mixed into the discography');
+  note(browsedArtists.slice(0,4).every(text=>/Obscure Act/.test(text)),'the requested artist\'s releases rank above weaker matches');
+  note(browsed.includes('Wrong Record') && browsed.indexOf('Wrong Record')>3,
+    'a weaker search result remains visible below the requested artist\'s releases');
   note(await page.locator('.artwork-card[aria-pressed="true"]').count()===0,'browsing preselects nothing, so nothing is replaced by accident');
   note(/Every release found for Obscure Act/.test(await page.locator('#artCandidatesTitle').textContent()),
     'the heading says it is listing releases for that artist');

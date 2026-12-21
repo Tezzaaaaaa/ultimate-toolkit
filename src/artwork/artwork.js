@@ -662,12 +662,15 @@ function appleCandidate(row, entity) {
   };
 }
 
-// A storefront can list a release another one does not carry, so the searches
-// try the default store first and then a few English-language ones.
+// Album search uses the US storefront to match Albumart.Digital's verified
+// catalogue scope. Apple link lookups may fall back across regions.
 async function appleStore(path, params) {
-  for (const country of ['', 'au', 'gb', 'us']) {
+  // Albumart.Digital pins its catalogue search to the US storefront; keep the
+  // same single-store search. Link lookups may still fall back across regions.
+  const countries = path === 'search' ? [''] : ['', 'au', 'gb', 'us'];
+  for (const country of countries) {
     const base = country ? 'https://' + country + '.itunes.apple.com/' : APPLE_STORE;
-    const query = new URLSearchParams(params);
+    const query = new URLSearchParams(path === 'search' ? { ...params, country: 'us' } : params);
     const json = await fetchJsonEither(base + path + '?' + query.toString()).catch(() => null);
     const results = json?.results;
     if (Array.isArray(results) && results.length) return results;
@@ -745,6 +748,36 @@ export function isSearchable(value) {
   // Pure timestamps and camera-style names are not track titles.
   if (/^\d{1,4}([\s._-]\d{1,4}){1,5}$/.test(text)) return false;
   return true;
+}
+
+// Search both the audio tags and a filename guess. Tags remain the primary
+// fields; when a meaningful filename field disagrees, keep a second query
+// variant rather than silently discarding either source.
+export function artworkSearchVariants(tags = {}, fileName = '') {
+  const name = clean(fileName || tags.fileName || '');
+  const guessed = guessFromFileName(name);
+  const metadata = Object.fromEntries(['title', 'artist', 'album', 'date']
+    .filter(key => clean(tags[key]))
+    .map(key => [key, clean(tags[key])]));
+  const primary = { ...guessed, ...metadata, fileName: name };
+  const fromName = { ...primary };
+  let hasAlternative = false;
+  // Some libraries name files "Track - Artist" instead of "Artist - Track".
+  // If the second filename part agrees with the tagged artist, try the reverse
+  // interpretation too rather than treating the artist name as a track title.
+  if (isSearchable(guessed.artist) && isSearchable(guessed.title) && isSearchable(metadata.artist) &&
+      closeness(guessed.title, metadata.artist) >= 0.8 &&
+      (!isSearchable(metadata.title) || closeness(guessed.artist, metadata.title) < 0.65)) {
+    return [primary, { ...primary, artist: metadata.artist, title: guessed.artist }];
+  }
+  for (const key of ['title', 'artist']) {
+    if (!isSearchable(guessed[key])) continue;
+    if (isSearchable(metadata[key]) && closeness(guessed[key], metadata[key]) < 0.65) {
+      fromName[key] = guessed[key];
+      hasAlternative = true;
+    }
+  }
+  return hasAlternative ? [primary, fromName] : [primary];
 }
 
 async function fetchWithTimeout(url, options = {}) {
@@ -1006,38 +1039,19 @@ const searches = {
     return out;
   },
 
-  // Apple Music's store catalogue, as browsed by the Apple Music Artwork Finder.
-  // Songs are searched first because a track pins down the exact release it came
-  // from, then albums, then the artist alone for a file with only a name.
-  async apple(tags, options = {}) {
-    // Each field is only used when it actually looks like a name, so a file
-    // called "recording 3" does not send "recording 3" to Apple.
+  // Mirror Albumart.Digital's search contract: submit one plain-text query to
+  // Apple's album catalogue and display the ranked album results it returns.
+  // The reference service uses Apple Music's authenticated API; this static app
+  // uses Apple's public iTunes Search endpoint for the same catalogue without
+  // embedding or requesting private signing credentials.
+  async apple(tags) {
     const artist = isSearchable(tags.artist) ? clean(tags.artist) : '';
-    const album = isSearchable(tags.album) ? clean(tags.album) : '';
     const title = isSearchable(tags.title) ? clean(tags.title) : '';
-    if (!artist && !album && !title) return [];
-    const ask = async (params, entity) => (await appleStore('search', { ...params, media: 'music', entity, limit: options.browse ? '50' : '10' }).catch(() => [])).map(row => appleCandidate(row, entity === 'song' ? 'song' : 'album'));
-
-    if (options.browse) {
-      // Browsing: the album catalogue for that artist is the discography, and a
-      // track search adds the releases only the song carries. Duplicates are
-      // removed later, so asking for both is cheap and gives fuller cover art.
-      const out = [];
-      if (artist) out.push(...await ask({ term: artist }, 'album'));
-      if (title) out.push(...await ask({ term: [artist, title].filter(Boolean).join(' ') }, 'album'));
-      if (title) out.push(...await ask({ term: [artist, title].filter(Boolean).join(' ') }, 'song'));
-      if (album) out.push(...await ask({ term: [artist, album].filter(Boolean).join(' ') }, 'album'));
-      return out.filter(candidate => candidate.artworkUrl);
-    }
-
-    const out = [];
-    if (title) out.push(...await ask({ term: [artist, title].filter(Boolean).join(' ') }, 'song'));
-    if (album) out.push(...await ask({ term: [artist, album].filter(Boolean).join(' ') }, 'album'));
-    if (title && !album) out.push(...await ask({ term: [artist, title].filter(Boolean).join(' ') }, 'album'));
-    // Deliberately no "search the artist alone" fallback when matching a file:
-    // it fills the grid with every other release by that artist, which is not
-    // this song's cover. Browsing (above) asks for exactly that.
-    return out.filter(candidate => candidate.artworkUrl);
+    const album = isSearchable(tags.album) ? clean(tags.album) : '';
+    const term = clean([artist, title, album].filter(Boolean).join(' '));
+    if (!term) return [];
+    const rows = await appleStore('search', { term, media: 'music', entity: 'album', limit: '25' }).catch(() => []);
+    return rows.map(row => appleCandidate(row, 'album')).filter(candidate => candidate.artworkUrl);
   },
 
   async deezer(tags, options = {}) {
@@ -1060,9 +1074,9 @@ const searches = {
       }
     }
     const term = clean([isSearchable(tags.artist) ? tags.artist : '', isSearchable(tags.album) ? tags.album : isSearchable(tags.title) ? tags.title : ''].filter(Boolean).join(' '));
-    // One vague word searches half the catalogue, so a single short word is not
-    // sent on its own.
-    if (!term || (term.split(' ').length === 1 && !isSearchable(tags.artist))) return [];
+    // A single real title is still a valid catalogue query; isSearchable has
+    // already filtered out timestamps, bare numbers and single characters.
+    if (!term) return [];
     const json = await fetchJson('https://api.deezer.com/search/album?limit=10&q=' + encodeURIComponent(term));
     return (json.data || []).map(item => ({
       source: 'Deezer',
@@ -1120,46 +1134,43 @@ export async function artworkProvidersStatus() {
 // preferred and the filename is only a fallback, so a badly tagged file still
 // produces a sensible search.
 export async function findArtworkCandidates(tags, options = {}) {
-  const used = { ...guessFromFileName(tags.fileName || ''), ...Object.fromEntries(Object.entries(tags).filter(([, value]) => clean(value))) };
-  // Two jobs with different rules:
-  //  - matching a file ("find this track's cover"): needs strong agreement, and
-  //    shows nothing rather than guessing;
-  //  - browsing ("show me this artist's albums"): the artist or title is the
-  //    subject, so every release that matches it is listed.
   const browse = options.mode === 'browse';
+  const contexts = browse
+    ? [{ ...Object.fromEntries(Object.entries(tags || {}).filter(([, value]) => clean(value))) }]
+    : artworkSearchVariants(tags || {}, options.fileName || '');
+  const used = contexts[0] || {};
   const providers = options.providers && options.providers.length ? options.providers : artworkProviders;
-  const batches = await Promise.allSettled(providers.map(name => searches[name]?.(used, { browse }) || []));
+  const requests = providers.flatMap(name => contexts.map(context => searches[name]?.(context, { browse }) || []));
+  const batches = await Promise.allSettled(requests);
   const candidates = [];
   for (const batch of batches) if (batch.status === 'fulfilled' && Array.isArray(batch.value)) candidates.push(...batch.value);
 
   if (browse) {
-    // Browsing only needs something to browse: an artist, a title or an album.
     if (!['title', 'artist', 'album'].some(key => isSearchable(used[key]))) {
       return { query: used, candidates: [], searched: false, reason: 'no-search-text', mode: 'browse' };
     }
     const scored = candidates
       .filter(candidate => candidate && candidate.artworkUrl)
-      .filter(candidate => isRelevantCandidate(candidate, used))
       .map(candidate => ({ ...candidate, score: scoreBrowsedCandidate(candidate, used) }))
       .sort((a, b) => b.score - a.score);
     return { query: used, searched: true, mode: 'browse', candidates: uniqueReleases(scored, 40) };
   }
 
-  // A search only makes sense with at least two of title/artist/album, or one
-  // distinctive album name. Anything less matches hundreds of unrelated releases
-  // and the grid fills with noise.
-  const fields = ['title', 'artist', 'album'].filter(key => isSearchable(used[key]));
-  const usable = fields.length >= 2 || (fields.length === 1 && fields[0] === 'album' && wordSet(used.album).length >= 2);
-  if (!usable) return { query: used, candidates: [], searched: false, reason: 'no-search-text', mode: 'match' };
+  // Treat an initial file lookup like a normal catalogue search: any useful tag
+  // or filename text is enough to ask, and provider results are ranked rather
+  // than discarded by a strict similarity threshold.
+  if (!['title', 'artist', 'album'].some(key => contexts.some(context => isSearchable(context[key])))) {
+    return { query: used, candidates: [], searched: false, reason: 'no-search-text', mode: 'match', filenameQuery: contexts[1] || null };
+  }
 
   const scored = candidates
     .filter(candidate => candidate && candidate.artworkUrl)
-    // Only keep results that actually agree with the file. This is what stops a
-    // one-word query from producing a page of random covers.
-    .filter(candidate => isConfidentCandidate(candidate, used))
-    .map(candidate => ({ ...candidate, score: scoreCandidate(candidate, used) }))
+    .map(candidate => ({
+      ...candidate,
+      score: Math.max(...contexts.map(context => scoreCandidate(candidate, context)))
+    }))
     .sort((a, b) => b.score - a.score);
-  return { query: used, searched: true, mode: 'match', candidates: uniqueReleases(scored, 12) };
+  return { query: used, searched: true, mode: 'match', filenameQuery: contexts[1] || null, candidates: uniqueReleases(scored, 40) };
 }
 
 // One card per release: several providers return the same album, and a track
