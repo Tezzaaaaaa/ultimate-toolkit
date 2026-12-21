@@ -70,6 +70,7 @@ check(!isSearchable('2024 05 01'), 'a date is not searchable');
 check(!isSearchable('03'), 'a bare number is not searchable');
 check(!isSearchable('x'), 'a single character is not searchable');
 check(isSearchable('Sunset Drive'), 'a real title is searchable');
+check(isSearchable('夜に駆ける'), 'non-Latin titles are searchable');
 check(isSearchable('AC/DC'), 'short band names with letters are searchable');
 check(guessFromFileName('audio_2024_05_01.mp3').title === '', 'a camera-style filename invents no title');
 
@@ -98,6 +99,8 @@ check(variants.length === 2 && variants[0].title === 'Incorrect Tag' && variants
   'metadata and a conflicting artist-title filename both remain searchable');
 check(artworkSearchVariants({ artist: 'The Testers' }, 'The Testers - Sunset Drive.mp3')[0].title === 'Sunset Drive',
   'the filename supplies a missing title alongside tagged artist metadata');
+check(artworkSearchVariants({ albumartist: 'The Testers', title: 'Sunset Drive' })[0].artist === 'The Testers',
+  'album-artist tags are used when the track artist is missing');
 check(artworkSearchVariants({ artist: 'The Testers' }, 'Sunset Drive - The Testers.mp3').some(variant => variant.title === 'Sunset Drive'),
   'the filename parser handles track-first names when tags identify the artist');
 
@@ -131,8 +134,9 @@ try {
   check(searchTerms.some(term => /Incorrect Tag/.test(term)) && searchTerms.some(term => /Sunset Drive/.test(term)),
     'automatic search sends metadata and filename-derived terms to the catalogue');
   check(appleRequests.length > 0 && appleRequests.every(request =>
-    request.entity === 'album' && request.limit === '25' && request.country === 'us'),
-    'Apple catalogue queries use the verified US album-search shape and result limit');
+    ['album', 'song'].includes(request.entity) && request.limit === '25' && request.country === 'us') &&
+    appleRequests.some(request => request.entity === 'song') && appleRequests.some(request => request.entity === 'album'),
+    'Apple searches song and album catalogue paths with a 25-result US limit');
   check(found.candidates.some(candidate => candidate.artist === 'Other Artist'),
     'normal search results are ranked instead of hidden by a strict similarity filter');
   check(found.candidates[0]?.artist === 'The Testers', 'the closest result remains at the top of the search list');
