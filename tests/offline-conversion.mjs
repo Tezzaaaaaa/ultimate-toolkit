@@ -79,9 +79,14 @@ try{
   await p.locator('#toolSearch').fill('HTML viewer');
   if (await p.locator('.directory-card').count() !== 1) failures.push('search did not filter the current category');
   await p.locator('[data-tool="html-viewer"]').click();
+  const preview=p.frameLocator('iframe[title="HTML preview"]');
+  const initialPreviewText=await preview.locator('h1').textContent({timeout:10000});
+  if(initialPreviewText!=='Hello, world!')failures.push('HTML viewer did not show its starter HTML preview on open');
+  const previewBeforeSettings=await p.locator('[data-html-frame]').evaluate(frame=>
+    frame.getBoundingClientRect().top < document.querySelector('[data-input]').getBoundingClientRect().top);
+  if(!previewBeforeSettings)failures.push('HTML viewer preview is buried below its settings');
   await p.locator('[data-input]').fill('<!doctype html><html><head><title>Offline preview</title></head><body><h1>Offline works</h1><img src="https://example.invalid/image.png"><script>document.body.dataset.scriptRan="yes"</script></body></html>');
   await p.locator('[data-html-render]').click();
-  const preview=p.frameLocator('iframe[title="HTML preview"]');
   const previewText=await preview.locator('h1').textContent({timeout:10000});
   if(previewText!=='Offline works')failures.push('HTML viewer did not render the offline preview');
   const scriptRan=await preview.locator('body').getAttribute('data-script-ran');
