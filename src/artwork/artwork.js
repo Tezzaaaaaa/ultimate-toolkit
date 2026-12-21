@@ -1004,7 +1004,9 @@ const searches = {
     const query = [];
     if (isSearchable(tags.title)) query.push('recording:"' + tags.title.replace(/"/g, '') + '"');
     if (isSearchable(tags.artist)) query.push('artist:"' + tags.artist.replace(/"/g, '') + '"');
-    if (isSearchable(tags.album)) query.push('release:"' + tags.album.replace(/"/g, '') + '"');
+    // Don't require the album field to match the recording search too; one bad
+    // album tag can otherwise hide the exact track and its attached releases.
+    if (!isSearchable(tags.title) && isSearchable(tags.album)) query.push('release:"' + tags.album.replace(/"/g, '') + '"');
     if (!query.length) return [];
     // Browsing: ask for the artist's releases rather than matching a recording,
     // which returns the discography instead of one track's album.
@@ -1043,91 +1045,78 @@ const searches = {
     return out;
   },
 
-  // Query the Apple catalogue using separate song- and album-shaped terms.
-  // A single query containing artist, title and album is often too restrictive
-  // for Apple's album-only endpoint; song hits carry their parent release, while
-  // album queries cover cases where track search is unavailable.
-  async apple(tags, options = {}) {
-    const artist = isSearchable(tags.artist) ? clean(tags.artist) : '';
-    const title = isSearchable(tags.title) ? clean(tags.title) : '';
-    const album = isSearchable(tags.album) ? clean(tags.album) : '';
-    const queries = [];
-    const add = (term, entity) => {
-      term = clean(term);
-      if (!term) return;
-      const key = entity + '|' + normalise(term);
-      if (!queries.some(query => query.key === key)) queries.push({ key, term, entity });
-    };
-
-    if (options.browse) {
-      if (artist && !title && !album) add(artist, 'album');
-      if (artist && title) {
-        add(artist + ' ' + title, 'song');
-        add(artist + ' ' + title, 'album');
-      }
-      if (artist && album) add(artist + ' ' + album, 'album');
-      if (!artist && title) {
-        add(title, 'song');
-        add(title, 'album');
-      }
-      if (!artist && album) add(album, 'album');
-    } else {
-      if (artist && title) {
-        add(artist + ' ' + title, 'song');
-        add(artist + ' ' + title, 'album');
-      }
-      if (artist && album) add(artist + ' ' + album, 'album');
-      if (!artist && title) {
-        add(title, 'song');
-        add(title, 'album');
-      }
-      if (!artist && album) add(album, 'album');
-      if (artist && !title && !album) add(artist, 'album');
-      // If title and album are the only known fields, each is useful on its
-      // own; don't concatenate them into a query that demands both match.
-    }
-
-    const batches = await Promise.all(queries.map(async ({ term, entity }) => {
-      const rows = await appleStore('search', {
-        term, media: 'music', entity, limit: '25'
-      }).catch(() => []);
-      return rows.map(row => appleCandidate(row, entity)).filter(candidate => candidate.artworkUrl);
-    }));
-    return batches.flat();
+  // Albumart.Digital sends one free-text query to Apple's US album catalogue
+  // with a 25-result limit and displays Apple's ranking unchanged. Its server
+  // uses the authenticated Music API (`types=albums`, `with=topResults`); this
+  // static client uses the keyless iTunes Search equivalent (`entity=album`).
+  async apple(tags) {
+    const term = clean(['artist', 'title', 'album']
+      .filter(key => isSearchable(tags[key]))
+      .map(key => clean(tags[key]))
+      .join(' '));
+    if (!term) return [];
+    const rows = await appleStore('search', {
+      term, media: 'music', entity: 'album', limit: '25'
+    }).catch(() => []);
+    return rows.map(row => appleCandidate(row, 'album')).filter(candidate => candidate.artworkUrl);
   },
 
   async deezer(tags, options = {}) {
-    // Deezer has a real artist endpoint, so browsing an artist is exact and can
-    // list the whole catalogue rather than a text match.
-    if (options.browse && isSearchable(tags.artist)) {
-      const found = await fetchJson('https://api.deezer.com/search/artist?limit=1&q=' + encodeURIComponent(clean(tags.artist))).catch(() => null);
+    const artist = isSearchable(tags.artist) ? clean(tags.artist) : '';
+    const title = isSearchable(tags.title) ? clean(tags.title) : '';
+    const album = isSearchable(tags.album) ? clean(tags.album) : '';
+
+    // An artist-only browse is a real discography request, not a fuzzy album
+    // search. Don't take this shortcut when the user also supplied a title or
+    // album, or the extra search terms would be ignored.
+    if (options.browse && artist && !title && !album) {
+      const found = await fetchJson('https://api.deezer.com/search/artist?limit=1&q=' + encodeURIComponent(artist)).catch(() => null);
       const id = found?.data?.[0]?.id;
       if (id) {
         const albums = await fetchJson('https://api.deezer.com/artist/' + id + '/albums?limit=50').catch(() => null);
         const rows = (albums?.data || []).map(item => ({
-          source: 'Deezer',
-          provider: 'deezer',
-          title: '',
-          artist: found.data[0].name || clean(tags.artist),
-          album: item.title || '',
+          source: 'Deezer', provider: 'deezer', title: '',
+          artist: found.data[0].name || artist, album: item.title || '',
           artworkUrl: item.cover_xl || item.cover_big || ''
         }));
         if (rows.length) return rows.filter(row => row.artworkUrl);
       }
     }
-    const term = clean([isSearchable(tags.artist) ? tags.artist : '', isSearchable(tags.album) ? tags.album : isSearchable(tags.title) ? tags.title : ''].filter(Boolean).join(' '));
-    // A single real title is still a valid catalogue query; isSearchable has
-    // already filtered out timestamps, bare numbers and single characters.
-    if (!term) return [];
-    const json = await fetchJson('https://api.deezer.com/search/album?limit=10&q=' + encodeURIComponent(term));
-    return (json.data || []).map(item => ({
-      source: 'Deezer',
-      provider: 'deezer',
-      title: '',
-      artist: item.artist?.name || '',
-      album: item.title || '',
-      artworkUrl: item.cover_xl || item.cover_big || ''
-    }));
+
+    const add = (queries, entity, term) => {
+      term = clean(term);
+      const key = entity + '|' + normalise(term);
+      if (term && !queries.some(query => query.key === key)) queries.push({ key, entity, term });
+    };
+    const focused = [];
+    if (artist && title) add(focused, 'track', artist + ' ' + title);
+    if (artist && album) add(focused, 'album', artist + ' ' + album);
+    if (!focused.length) {
+      if (title) add(focused, 'track', title);
+      if (album) add(focused, 'album', album);
+      if (artist && !title && !album) add(focused, 'album', artist);
+    }
+    if (!focused.length) return [];
+
+    const lookup = async queries => (await Promise.all(queries.map(async ({ entity, term }) => {
+      const json = await fetchJson('https://api.deezer.com/search/' + entity + '?limit=10&q=' + encodeURIComponent(term)).catch(() => null);
+      return (json?.data || []).map(item => entity === 'track' ? ({
+        source: 'Deezer', provider: 'deezer', title: item.title || '',
+        artist: item.artist?.name || '', album: item.album?.title || '',
+        artworkUrl: item.album?.cover_xl || item.album?.cover_big || item.album?.cover_medium || item.album?.cover || item.cover_xl || item.cover_big || ''
+      }) : ({
+        source: 'Deezer', provider: 'deezer', title: '',
+        artist: item.artist?.name || '', album: item.title || '',
+        artworkUrl: item.cover_xl || item.cover_big || ''
+      })).filter(candidate => candidate.artworkUrl);
+    }))).flat();
+
+    const results = await lookup(focused);
+    if (results.length) return results;
+    const fallback = [];
+    if (title && artist) add(fallback, 'track', title);
+    if (album && artist) add(fallback, 'album', album);
+    return fallback.length ? lookup(fallback) : [];
   },
 
   async fanart(tags) {
@@ -1182,27 +1171,42 @@ export async function findArtworkCandidates(tags, options = {}) {
     : artworkSearchVariants(tags || {}, options.fileName || '');
   const used = contexts[0] || {};
   const providers = options.providers && options.providers.length ? options.providers : artworkProviders;
-  const requests = providers.flatMap(name => contexts.map(context => searches[name]?.(context, { browse }) || []));
+  const hasSearchText = ['title', 'artist', 'album'].some(key => contexts.some(context => isSearchable(context[key])));
+  if (!hasSearchText) {
+    return { query: used, candidates: [], searched: false, reason: 'no-search-text', mode: browse ? 'browse' : 'match', filenameQuery: contexts[1] || null };
+  }
+
+  // Albumart.Digital uses Apple's album catalogue as its result source and
+  // leaves Apple's ordering intact. Query each useful tag/filename variant in
+  // that same shape first; only consult other catalogs if Apple returns nothing.
+  let appleCandidates = [];
+  if (providers.includes('apple')) {
+    for (const context of contexts) {
+      const results = await searches.apple(context, { browse }).catch(() => []);
+      if (Array.isArray(results)) appleCandidates.push(...results);
+    }
+    appleCandidates = uniqueReleases(appleCandidates.filter(candidate => candidate?.artworkUrl), 40);
+    if (appleCandidates.length) {
+      const ordered = appleCandidates.map(candidate => ({
+        ...candidate,
+        score: browse ? scoreBrowsedCandidate(candidate, used) : Math.max(...contexts.map(context => scoreCandidate(candidate, context)))
+      }));
+      return { query: used, searched: true, mode: browse ? 'browse' : 'match', filenameQuery: contexts[1] || null, candidates: ordered };
+    }
+  }
+
+  const fallbackProviders = providers.filter(name => name !== 'apple');
+  const requests = fallbackProviders.flatMap(name => contexts.map(context => searches[name]?.(context, { browse }) || []));
   const batches = await Promise.allSettled(requests);
   const candidates = [];
   for (const batch of batches) if (batch.status === 'fulfilled' && Array.isArray(batch.value)) candidates.push(...batch.value);
 
   if (browse) {
-    if (!['title', 'artist', 'album'].some(key => isSearchable(used[key]))) {
-      return { query: used, candidates: [], searched: false, reason: 'no-search-text', mode: 'browse' };
-    }
     const scored = candidates
       .filter(candidate => candidate && candidate.artworkUrl)
       .map(candidate => ({ ...candidate, score: scoreBrowsedCandidate(candidate, used) }))
       .sort((a, b) => b.score - a.score);
     return { query: used, searched: true, mode: 'browse', candidates: uniqueReleases(scored, 40) };
-  }
-
-  // Treat an initial file lookup like a normal catalogue search: any useful tag
-  // or filename text is enough to ask, and provider results are ranked rather
-  // than discarded by a strict similarity threshold.
-  if (!['title', 'artist', 'album'].some(key => contexts.some(context => isSearchable(context[key])))) {
-    return { query: used, candidates: [], searched: false, reason: 'no-search-text', mode: 'match', filenameQuery: contexts[1] || null };
   }
 
   const scored = candidates

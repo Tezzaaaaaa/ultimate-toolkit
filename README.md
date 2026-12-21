@@ -128,11 +128,10 @@ download.
 2. The search combines useful embedded title/artist/album tags with artist and title hints parsed
    from the filename. If the filename and tags disagree, it searches both variants instead of
    silently ignoring the filename or insisting on an exact tag match.
-3. Apple Music, MusicBrainz/Cover Art Archive, Deezer and Wikipedia results are shown as a ranked
-   search-results list. A less-than-perfect match is not discarded just because its title or artist
-   differs slightly; choose the right cover yourself before embedding. Vague date/camera filenames
-   are still ignored. If the file already has artwork, that image is offered first and nothing is
-   replaced automatically.
+3. The Apple album-catalogue response is shown first in the order returned by Apple. If it returns
+   nothing, MusicBrainz/Cover Art Archive, Deezer and Wikipedia are used as fallback catalogs and
+   ranked by relevance. Vague date/camera filenames are ignored. If the file already has artwork,
+   that image is offered first and nothing is replaced automatically.
 4. The **song title, artist and album** fields show what was searched and can be corrected. Typing
    into those fields performs a regular catalogue browse: an artist can list their releases, a song
    title can find releases containing it, and fields can be combined. Browse results are ranked but
@@ -143,15 +142,16 @@ download.
 6. Pick a cover and press **Embed artwork**. The image is centre-cropped to a square, resized to
    1000 px and re-encoded, so oversized or oddly shaped covers are handled.
 
-Apple Music is searched first because its catalogue is broad. The query combines the available
-artist, title and album as ordinary text, then requests album results. This follows the verified
-Albumart.Digital pattern: one free-text query against Apple's US album catalogue, returning up to 25
-ranked results. That service uses Apple's authenticated Music API; this static app uses the keyless
-iTunes Search endpoint for a similar query without embedding private credentials. The iTunes endpoint
-does not expose the authenticated API's `topResults` option, so exact ranking parity is not claimed.
-If only an artist is known, its album catalogue is still searched. Returned 100 px thumbnails are
-upgraded to the 3000 px `…/3000x3000bb.jpg` image before download. The Apple Music link box also
-accepts album, song, artist, music-video, playlist and curator URLs.
+Apple Music is searched first because its catalogue is broad. Each tag or filename variant becomes
+one plain-text query; the US album catalogue returns up to 25 results, which are kept in Apple's
+result order. This follows the verified Albumart.Digital flow: its server sends one query to Apple's
+US album endpoint (`types=albums`, `limit=25`, `with=topResults`) and displays the returned order.
+That service uses Apple's authenticated Music API; this static app uses the keyless iTunes Search
+equivalent without embedding private credentials. The iTunes endpoint does not expose the
+authenticated API's `topResults` option, so exact result parity cannot be guaranteed. Other
+catalogues are queried only when Apple returns no results. Returned 100 px thumbnails are upgraded
+to the 3000 px `…/3000x3000bb.jpg` image before download. The Apple Music link box also accepts
+album, song, artist, music-video, playlist and curator URLs.
 
 The audio is never re-encoded when the container has a native writer, and existing tags are kept:
 only the artwork frame is replaced, plus any title/artist/album field that was missing and can be
