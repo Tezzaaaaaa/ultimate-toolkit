@@ -518,12 +518,15 @@ function percentageCalculator(root){
  root.addEventListener("click",e=>{const out=$("[data-output]",root);if(e.target.closest("[data-percent-of]")){const p=Number($("[data-percent]",root).value),v=Number($("[data-amount]",root).value);out.textContent=Number.isFinite(p*v/100)?(p*v/100).toString():"Enter valid numbers.";}if(e.target.closest("[data-change]")){const old=Number($("[data-old]",root).value),next=Number($("[data-new]",root).value);out.textContent=!Number.isFinite(old)||!Number.isFinite(next)?"Enter valid numbers.":old===0?"Original value cannot be zero.":(((next-old)/Math.abs(old))*100).toFixed(4).replace(/\\.0+$/,"")+"%";}});
 }
 function htmlViewer(root){
-  root.innerHTML=field("HTML source")+
+  // Put the rendered page first: the preview should be the primary content on
+  // open, not hidden below a long stack of editor controls and settings.
+  root.innerHTML=
+   '<div class="html-viewer-frame" data-html-frame><div class="html-viewer-label"><span>LIVE PREVIEW</span><span data-html-size>Responsive · 100%</span><button type="button" data-html-fullscreen aria-pressed="false">⛶ Fullscreen</button></div><div class="html-viewer-canvas"><iframe title="HTML preview" sandbox="" referrerpolicy="no-referrer"></iframe></div></div>'+
+   field("HTML source")+
    '<div class="utility-actions html-viewer-actions">'+
    '<button type="button" data-html-upload>Upload HTML</button><button type="button" data-html-clear>Clear</button><button type="button" data-html-copy>Copy source</button><button type="button" data-html-paste>Paste</button><button type="button" data-html-render>Refresh preview</button><button type="button" data-html-download>Download HTML</button>'+
    '<input type="file" data-html-file accept=".html,.htm,text/html" hidden></div>'+
    '<div class="html-viewer-toolbar"><label><input type="checkbox" data-html-live checked> Live preview</label><label>Viewport <select data-html-viewport><option value="100%">Responsive</option><option value="1440px">Desktop · 1440px</option><option value="1024px">Laptop · 1024px</option><option value="768px">Tablet · 768px</option><option value="390px">Mobile · 390px</option><option value="375px">Small mobile · 375px</option></select></label><div class="html-viewer-zoom"><button type="button" data-html-zoom="-">−</button><output data-html-zoom-value>100%</output><button type="button" data-html-zoom="+">+</button></div></div>'+
-   '<div class="html-viewer-frame" data-html-frame><div class="html-viewer-label"><span>LIVE PREVIEW</span><span data-html-size>Responsive · 100%</span><button type="button" data-html-fullscreen aria-pressed="false">⛶ Fullscreen</button></div><div class="html-viewer-canvas"><iframe title="HTML preview" sandbox="" referrerpolicy="no-referrer"></iframe></div></div>'+
    '<p class="utility-hint" role="status" aria-live="polite" data-html-status>Upload an HTML file or paste source. Previewing is local; scripts and external network requests are disabled.</p>';
   const input=$("[data-input]",root),frame=$("iframe",root),status=$("[data-html-status]",root),fileInput=$("[data-html-file]",root);
   const viewport=$("[data-html-viewport]",root),zoomOutput=$("[data-html-zoom-value]",root),frameWrap=$("[data-html-frame]",root),canvas=$(".html-viewer-canvas",root),sizeLabel=$("[data-html-size]",root),live=$("[data-html-live]",root),fullscreen=$("[data-html-fullscreen]",root);
@@ -570,7 +573,7 @@ function htmlViewer(root){
   viewport.addEventListener("change",applyViewport);
   live.addEventListener("change",()=>{if(live.checked)renderPreview();});
   input.addEventListener("input",()=>{status.textContent=live.checked?"Source changed. Updating preview…":"Source changed. Refresh preview when ready.";if(live.checked){clearTimeout(input._htmlPreviewTimer);input._htmlPreviewTimer=setTimeout(renderPreview,350);}});
-  fileInput.addEventListener("change",async()=>{const file=fileInput.files?.[0];if(!file)return;if(!/\\.html?$/i.test(file.name)&&file.type!=="text/html"){status.textContent="Choose an .html or .htm file.";fileInput.value="";return;}try{input.value=await file.text();renderPreview();status.textContent="Loaded "+file.name+"."; }catch{status.textContent="Could not read that HTML file."; }});
+  fileInput.addEventListener("change",async()=>{const file=fileInput.files?.[0];if(!file)return;if(!/\.html?$/i.test(file.name)&&file.type!=="text/html"){status.textContent="Choose an .html or .htm file.";fileInput.value="";return;}try{input.value=await file.text();renderPreview();status.textContent="Loaded "+file.name+"."; }catch{status.textContent="Could not read that HTML file."; }});
   frameWrap.addEventListener("fullscreenchange",()=>{if(!document.fullscreenElement&&fullscreenActive)setFullscreen(false);});
   document.addEventListener("fullscreenchange",()=>{if(!document.fullscreenElement&&fullscreenActive)setFullscreen(false);});
   document.addEventListener("keydown",e=>{if(e.key==="Escape"&&fullscreenActive)setFullscreen(false);});
