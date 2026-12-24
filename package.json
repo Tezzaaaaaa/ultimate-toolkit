@@ -16,6 +16,7 @@
     "test:artwork-units": "node tests/artwork-units.mjs",
     "test:artwork": "node tests/artwork.mjs",
     "test:offline": "node tests/offline-conversion.mjs",
+    "test:convert-media": "node tests/convert-media.mjs",
     "test:combine": "node tests/combine.mjs",
     "test:combine-e2e": "node tests/combine-e2e.mjs",
     "test:toolbox": "node tests/toolbox-units.mjs",
@@ -26,7 +27,7 @@
     "test:file-duplicates": "node tests/file-duplicates.mjs",
     "test:archive": "node tests/archive-tools.mjs",
     "test:spreadsheet": "node tests/spreadsheet-engine.mjs",
-    "test:all": "npm run test:toolbox && npm run test:pdf && npm run test:image-tools && npm run test:audio-trim && npm run test:file-signatures && npm run test:file-duplicates && npm run test:archive && npm run test:spreadsheet && npm run test:shrink-all && npm run test:artwork-units && npm run test:combine"
+    "test:all": "npm run test:toolbox && npm run test:convert-media && npm run test:pdf && npm run test:image-tools && npm run test:audio-trim && npm run test:file-signatures && npm run test:file-duplicates && npm run test:archive && npm run test:spreadsheet && npm run test:shrink-all && npm run test:artwork-units && npm run test:combine"
   },
   "dependencies": {
     "@e965/xlsx": "^0.20.3",
