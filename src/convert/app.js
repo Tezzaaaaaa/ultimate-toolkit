@@ -1,6 +1,7 @@
 import { FFmpeg } from '@ffmpeg/ffmpeg';
 import { fetchFile } from '@ffmpeg/util';
 import JSZip from 'jszip';
+import { commandFor, jpegArgs, videoGifCommands } from './commands.js';
 
 const input = document.querySelector('#file');
 const drop = document.querySelector('#drop');
@@ -342,44 +343,6 @@ async function run(args, name) {
   }
 }
 
-function audioCodec(ext) {
-  return {
-    mp3: ['-c:a', 'libmp3lame', '-b:a', '192k'],
-    m4a: ['-c:a', 'aac', '-b:a', '192k'],
-    aac: ['-c:a', 'aac', '-b:a', '192k'],
-    wav: ['-c:a', 'pcm_s16le'],
-    flac: ['-c:a', 'flac'],
-    ogg: ['-c:a', 'libvorbis', '-q:a', '5'],
-    opus: ['-c:a', 'libopus', '-b:a', '128k']
-  }[ext] || [];
-}
-
-// The bundled FFmpeg WASM build aborts ("memory access out of bounds") when the
-// mjpeg encoder is asked for a quality scale, so every JPEG write pins the
-// Huffman tables instead of relying on the optimised default.
-function jpegArgs(quality = 3) {
-  return ['-c:v', 'mjpeg', '-q:v', String(quality), '-huffman', '0'];
-}
-
-function videoCodec(ext) {
-  // VP9 can hang in the single-threaded browser FFmpeg build. Use VP8 for reliable WebM conversion.
-  // GIF sources carry an alpha channel that libvpx cannot encode with auto_alt_ref.
-  if (ext === 'webm') return ['-c:v', 'libvpx', '-crf', '32', '-b:v', '0', '-deadline', 'good', '-cpu-used', '5', '-pix_fmt', 'yuv420p', '-c:a', 'libopus', '-b:a', '128k'];
-  if (ext === 'avi') return ['-c:v', 'mpeg4', '-q:v', '4', '-c:a', 'mp3', '-b:a', '160k'];
-  return ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k'];
-}
-
-// Formats whose muxers can carry an attached cover image.
-const coverFormats = ['mp3', 'm4a', 'flac'];
-
-// Copies tags from input `src` and uses tag-friendly container options.
-function tagArgs(ext, src = 0) {
-  const args = ['-map_metadata', String(src)];
-  if (ext === 'mp3') args.push('-id3v2_version', '3', '-write_id3v1', '1');
-  if (['m4a', 'mp4', 'mov'].includes(ext)) args.push('-movflags', '+use_metadata_tags');
-  return args;
-}
-
 async function inspectVideo(inputPath, fileName) {
   ffmpegLog = [];
   const code = await withTimeout(
@@ -411,115 +374,6 @@ async function inspectVideo(inputPath, fileName) {
   const height = dims ? Number(dims[2]) : 0;
   return { videoCodec, audioCodec, pixelFormat, tenBit, hdr, colorArgs, height };
 }
-
-// Single-threaded WebAssembly H.264 encoding is slow, especially on phones. Large files use the
-// fastest preset and are capped at 720p so a multi-minute music video finishes in a sensible time.
-function h264Args(info) {
-  const large = Boolean(info.large);
-  const args = [
-    '-c:v', 'libx264', '-preset', large ? 'ultrafast' : 'veryfast', '-crf', large ? '23' : '18',
-    '-pix_fmt', 'yuv420p', '-threads', '1'
-  ];
-  if (large && info.height > 720) args.push('-vf', 'scale=-2:720');
-  return args;
-}
-
-function commandFor(sourceKind, ext, inputName, outputName, mediaInfo = null) {
-  const args = ['-y'];
-
-  if (sourceKind === 'Audio' && groups.Video.some(l => formats[l] === ext && ext !== 'gif')) {
-    args.push('-f', 'lavfi', '-i', 'color=c=black:s=1280x720:r=30', '-i', inputName,
-      '-map', '0:v:0', '-map', '1:a:0', ...tagArgs(ext, 1), '-shortest', ...videoCodec(ext), outputName);
-    return args;
-  }
-
-  // Image inputs: -loop and -framerate are input options, so they must come before -i.
-  if (sourceKind === 'Image' && ext === 'gif') {
-    return ['-y', '-loop', '1', '-framerate', '12', '-t', '3', '-i', inputName,
-      '-vf', 'scale=1280:-1:flags=lanczos', '-loop', '0', outputName];
-  }
-
-  if (sourceKind === 'Image' && groups.Video.some(l => formats[l] === ext)) {
-    return ['-y', '-loop', '1', '-framerate', '30', '-t', '5', '-i', inputName,
-      '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', ...videoCodec(ext), outputName];
-  }
-
-  args.push('-i', inputName);
-
-  // Build an MP4 without needlessly re-encoding streams that are already
-  // QuickTime-compatible. Preserve 10-bit HDR by using the bundled 10-bit HEVC
-  // encoder for VP9/other 10-bit sources instead of silently reducing them to 8-bit.
-  if (sourceKind === 'Video' && ext === 'mp4') {
-    const info = mediaInfo || {};
-    args.push(
-      '-map', '0:v:0?', '-map', '0:a:0?',
-      '-map_metadata', '0', '-map_chapters', '0',
-      '-sn', '-dn',
-      '-movflags', '+faststart+use_metadata_tags',
-      '-max_muxing_queue_size', '2048'
-    );
-
-    const copyVideo = info.videoCodec === 'hevc' ||
-      (info.videoCodec === 'h264' && !info.tenBit);
-    if (info.videoCodec && copyVideo) {
-      args.push('-c:v', 'copy');
-      if (info.videoCodec === 'hevc') args.push('-tag:v', 'hvc1');
-    } else if (info.videoCodec && info.tenBit) {
-      // 10-bit/HDR sources are converted to 8-bit H.264. A single-threaded WebAssembly x265
-      // encode cannot finish 4K/HDR clips in a usable time (it appeared stuck at 10%), and
-      // H.264 plays everywhere. HDR colour tags are dropped because the output is SDR 8-bit.
-      args.push(...h264Args(info));
-    } else if (info.videoCodec) {
-      args.push(...h264Args(info));
-    }
-
-    if (!info.videoCodec) args.push('-vn');
-    if (['aac', 'mp3', 'alac'].includes(info.audioCodec)) {
-      args.push('-c:a', 'copy');
-    } else if (info.audioCodec) {
-      args.push('-c:a', 'aac', '-b:a', '320k', '-threads', '1');
-    }
-    args.push(outputName);
-    return args;
-  }
-
-  if (sourceKind === 'Video' && groups.Audio.some(l => formats[l] === ext)) {
-    args.push('-vn', ...tagArgs(ext), ...audioCodec(ext), outputName);
-    return args;
-  }
-
-  if (sourceKind === 'Video' && groups.Image.some(l => formats[l] === ext)) {
-    args.push('-frames:v', '1');
-    if (ext === 'jpg') args.push(...jpegArgs());
-    else if (ext === 'webp') args.push('-c:v', 'libwebp', '-quality', '90');
-    args.push(outputName);
-    return args;
-  }
-
-  if (ext === 'gif') {
-    args.push('-vf', 'fps=12,scale=1280:-1:flags=lanczos', outputName);
-    return args;
-  }
-
-  if (groups.Audio.some(l => formats[l] === ext)) {
-    // Audio files: keep the cover art (an attached picture stream) where the target format supports it.
-    if (sourceKind === 'Audio' && coverFormats.includes(ext)) args.push('-map', '0:a:0', '-map', '0:v:0?', '-c:v', 'copy');
-    else args.push('-vn');
-    args.push(...tagArgs(ext), ...audioCodec(ext), outputName);
-    return args;
-  }
-  if (groups.Video.some(l => formats[l] === ext)) { args.push(...tagArgs(ext), ...videoCodec(ext), outputName); return args; }
-  if (groups.Image.some(l => formats[l] === ext)) {
-    args.push('-frames:v', '1');
-    if (ext === 'jpg') args.push(...jpegArgs());
-    else if (ext === 'webp') args.push('-c:v', 'libwebp', '-quality', '90');
-    args.push(outputName);
-    return args;
-  }
-
-  throw new Error('Unsupported conversion path');
-}
-
 
 async function convertOffice(file, kind, ext, reportProgress = () => {}) {
   const sourceExt = file.name.split('.').pop().toLowerCase();
@@ -877,12 +731,11 @@ async function convertOne(file, index, total) {
 
     if (kind === 'Video' && ext === 'gif') {
       pal = 'pal-' + index + '.png';
-      await run(['-y', '-i', inputPath, '-vf', 'fps=12,scale=1280:-1:flags=lanczos,palettegen=stats_mode=full', pal], file.name);
-      await run(['-y', '-i', inputPath, '-i', pal, '-filter_complex',
-        '[0:v]fps=12,scale=1280:-1:flags=lanczos[x];[x][1:v]paletteuse[v]',
-        '-map', '[v]', '-an', '-loop', '0', out], file.name);
+      const [paletteArgs, gifArgs] = videoGifCommands(inputPath, pal, out);
+      await run(paletteArgs, file.name);
+      await run(gifArgs, file.name);
     } else {
-      const mediaInfo = kind === 'Video' && ext === 'mp4'
+      const mediaInfo = kind === 'Video' && ['mp4', 'mov'].includes(ext)
         ? Object.assign(await inspectVideo(inputPath, file.name), { large: file.size > 100 * 1024 * 1024 })
         : null;
       await run(commandFor(kind, ext, inputPath, out, mediaInfo), file.name);
