@@ -1176,27 +1176,31 @@ export async function findArtworkCandidates(tags, options = {}) {
     return { query: used, candidates: [], searched: false, reason: 'no-search-text', mode: browse ? 'browse' : 'match', filenameQuery: contexts[1] || null };
   }
 
-  // Albumart.Digital uses Apple's album catalogue as its result source and
-  // leaves Apple's ordering intact. Query each useful tag/filename variant in
-  // that same shape first; only consult other catalogs if Apple returns nothing.
-  let appleCandidates = [];
-  if (providers.includes('apple')) {
-    for (const context of contexts) {
-      const results = await searches.apple(context, { browse }).catch(() => []);
-      if (Array.isArray(results)) appleCandidates.push(...results);
+  // Search each useful field independently as well as the combined metadata.
+  // A normal catalogue search should still find a result when one tag is wrong,
+  // incomplete, or simply makes the combined query too restrictive.
+  const lookupContexts = [];
+  const seenQueries = new Set();
+  for (const context of contexts) {
+    const variants = [context];
+    for (const key of ['artist', 'title', 'album']) {
+      if (isSearchable(context[key])) variants.push({ [key]: context[key] });
     }
-    appleCandidates = uniqueReleases(appleCandidates.filter(candidate => candidate?.artworkUrl), 40);
-    if (appleCandidates.length) {
-      const ordered = appleCandidates.map(candidate => ({
-        ...candidate,
-        score: browse ? scoreBrowsedCandidate(candidate, used) : Math.max(...contexts.map(context => scoreCandidate(candidate, context)))
-      }));
-      return { query: used, searched: true, mode: browse ? 'browse' : 'match', filenameQuery: contexts[1] || null, candidates: ordered };
+    for (const variant of variants) {
+      const signature = ['artist', 'title', 'album']
+        .map(key => normalise(variant[key] || '')).join('|');
+      if (!signature.replace(/\\|/g, '')) continue;
+      if (seenQueries.has(signature)) continue;
+      seenQueries.add(signature);
+      lookupContexts.push(variant);
     }
   }
 
-  const fallbackProviders = providers.filter(name => name !== 'apple');
-  const requests = fallbackProviders.flatMap(name => contexts.map(context => searches[name]?.(context, { browse }) || []));
+  // Never let one catalogue suppress the others. Apple, Deezer and MusicBrainz
+  // have different coverage, so merge their results and rank them together.
+  const requests = providers.flatMap(name =>
+    lookupContexts.map(context => searches[name]?.(context, { browse }) || [])
+  );
   const batches = await Promise.allSettled(requests);
   const candidates = [];
   for (const batch of batches) if (batch.status === 'fulfilled' && Array.isArray(batch.value)) candidates.push(...batch.value);
