@@ -122,7 +122,8 @@ try{
   const carousel = p.locator('[data-carousel-viewport]');
   const featuredLink = carousel.locator('article:not([inert]) a');
   await carousel.press('End');
-  if (await featuredLink.getAttribute('href') !== '#sha256') failures.push('End did not select the last featured tool');
+  const lastFeatured = await carousel.locator('.featured-slide a').last().getAttribute('href');
+  if (await featuredLink.getAttribute('href') !== lastFeatured) failures.push('End did not select the last featured tool');
   await p.locator('[data-carousel-next]').click();
   if (await featuredLink.getAttribute('href') !== '#converter') failures.push('carousel did not wrap to the first tool');
   await featuredLink.click();

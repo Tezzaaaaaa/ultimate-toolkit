@@ -1318,8 +1318,6 @@ html[data-theme="dark"] .image-drop.is-dragging { background: #292344; border-co
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
   --surface-radius: var(--radius-lg);
-  --body-font: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --display-font: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --page-width: 1280px;
   --page-gutter: 24px;
   --section-space: 24px;
