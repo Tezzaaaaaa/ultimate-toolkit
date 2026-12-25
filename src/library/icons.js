@@ -41,7 +41,19 @@ const paths = {
   base64: '<path d="M4 4h2v6m-2 0h4m8 4h2v6m-2 0h4"/><rect x="14" y="4" width="6" height="6" rx="2"/><rect x="4" y="14" width="6" height="6" rx="2"/>',
   'url-encoder': '<path d="M10 13.8a4.7 4.7 0 0 0 6.8-.4l3.3-3.3a4.7 4.7 0 0 0-6.6-6.6l-2.1 2.1m2.6 4.6a4.7 4.7 0 0 0-6.8.4l-3.3 3.3a4.7 4.7 0 0 0 6.6 6.6l2.1-2.1"/>',
   'uuid-generator': '<path d="M2.8 12a9.2 9.2 0 1 1 18.4 0M3 16c1.3-1.4 1.6-2.6 1.6-4.2M6 19c1.2-2 2-4.6 2-7a4 4 0 1 1 8 0 26 26 0 0 1-1.7 9.5m4-2.4c.6-2.3 1.1-4.6 1.1-7m-7.5 0c0 2.9-.6 5.9-2 8.8"/>',
-  sha256: '<path d="M10 3 6.5 21M17.5 3 14 21M3.5 9H21M3 15h17.5"/>'
+  sha256: '<path d="M10 3 6.5 21M17.5 3 14 21M3.5 9H21M3 15h17.5"/>',
+  calculator: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h.01M12 19h.01M16 19h.01"/>',
+  braces: '<path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5a2 2 0 0 0 2 2h1m8-18h1a2 2 0 0 1 2 2v5a2 2 0 0 0 2 2 2 2 0 0 0-2 2v5a2 2 0 0 1-2 2h-1"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 9.2-9.2M16 7l3 3m-5-1 2 2"/>',
+  palette: '<circle cx="12" cy="12" r="10"/><circle cx="7.5" cy="10.5" r="1.2"/><circle cx="12" cy="7.5" r="1.2"/><circle cx="16.5" cy="10.5" r="1.2"/>',
+  ruler: '<path d="M3 17 17 3l4 4L7 21z"/><path d="m7 13 2 2m2-6 2 2m2-6 2 2"/>',
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+  briefcase: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/>',
+  dice: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1"/><circle cx="16" cy="16" r="1"/><circle cx="12" cy="12" r="1"/>',
+  message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  hash: '<path d="M4 9h16M4 15h16M10 3 8 21m8-18-2 18"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20"/>'
 };
 
 export function icon(name) {
