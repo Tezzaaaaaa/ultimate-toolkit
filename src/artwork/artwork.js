@@ -1189,7 +1189,7 @@ export async function findArtworkCandidates(tags, options = {}) {
     for (const variant of variants) {
       const signature = ['artist', 'title', 'album']
         .map(key => normalise(variant[key] || '')).join('|');
-      if (!signature.replace(/\\|/g, '')) continue;
+      if (signature === '|||') continue;
       if (seenQueries.has(signature)) continue;
       seenQueries.add(signature);
       lookupContexts.push(variant);
