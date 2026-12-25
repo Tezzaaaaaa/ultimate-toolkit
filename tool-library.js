@@ -199,6 +199,9 @@ const groups = [
   }
 ];
 
+// Jellykit-parity utilities join the existing categories (the directory keeps six groups).
+for (const group of groups) group.tools.push(...jellykitToolsFor(group.id));
+
 const $ = (selector, root = document) => root.querySelector(selector);
 const tools = buildToolRegistry(groups);
 validateToolRegistry(tools);
@@ -364,9 +367,6 @@ carouselViewport.innerHTML = tools.map((tool, index) => `
   </article>`).join('');
 initCarousel(carousel);
 setLayout(readPreference('layout') === 'list' ? 'list' : 'grid');
-// Jellykit-parity utilities join the existing categories (the directory keeps six groups).
-for (const group of groups) group.tools.push(...jellykitToolsFor(group.id));
-
 const categories = [{ id: 'all', name: 'All tools', icon: 'grid' }, ...groups];
 filters.innerHTML = categories.map(group =>
   `<button class="directory-filter" type="button" data-category="${group.id}">${icon(group.icon)}${group.name}</button>`

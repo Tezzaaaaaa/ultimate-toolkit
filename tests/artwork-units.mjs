@@ -155,11 +155,12 @@ try {
   check(appleRequests.length > 0 && appleRequests.every(request =>
     request.entity === 'album' && request.limit === '25' && request.country === 'us'),
     'Apple mirrors Albumart.Digital with one US album-catalogue query shape');
+  const replicaStart = appleRequests.length;
   const replicaSearch = await findArtworkCandidates(
     { artist: 'The Testers', title: 'Sunset Drive', album: 'Demo Album' },
     { providers: ['apple'] }
   );
-  check(appleRequests.at(-1)?.term === 'The Testers Sunset Drive Demo Album' && replicaSearch.candidates.length > 0,
+  check(appleRequests[replicaStart]?.term === 'The Testers Sunset Drive Demo Album' && replicaSearch.candidates.length > 0,
     'the catalogue receives one plain-text query and its result order is preserved');
   const fallbackProvider = await findArtworkCandidates(
     { artist: 'No Apple Match', title: 'Unlisted Track' },

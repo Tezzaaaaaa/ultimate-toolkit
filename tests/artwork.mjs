@@ -75,6 +75,8 @@ try{
       if(entity==='album'&&/^obscure act$/.test(term))return wrap(discography);
       if(url.pathname.endsWith('/lookup'))return wrap([{trackName:'Sunset Drive',artistName:'The Testers',collectionName:'Demo Album',releaseDate:'2016-05-01T07:00:00Z',artworkUrl100:'https://artwork.test/apple/100x100bb.jpg'}]);
       if(entity==='song') return wrap(/sunset drive/.test(term) ? sunsetResults : []);
+      // The catalogue search uses album queries (one US album query shape), so answer those too.
+      if(entity==='album'&&/sunset drive/.test(term)) return wrap(sunsetResults);
       if(entity==='album'&&/neon lights/.test(term))return wrap([{collectionName:'Midnight City',artistName:'Obscure Act',releaseDate:'2019-01-01T07:00:00Z',artworkUrl100:'https://artwork.test/apple/100x100bb.jpg'}]);
       return wrap([]);
     }
