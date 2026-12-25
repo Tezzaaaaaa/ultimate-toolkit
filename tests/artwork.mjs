@@ -41,6 +41,7 @@ try{
   // The response is served at 100 px the way Apple returns it; the app has to ask
   // for the 3000 px file itself.
   const appleSearches=[];
+  const deezerSearches=[];
   const jsonpLoads=[];
   // Apple's store API does not always allow a cross-origin fetch. Those requests
   // are aborted here so the JSONP fallback is the only way through, exactly as in
@@ -109,6 +110,7 @@ try{
   });
   await context.route('https://api.deezer.com/**',route=>{
     const url=new URL(route.request().url()),term=(url.searchParams.get('q')||'').toLowerCase();
+    deezerSearches.push({entity:url.pathname.split('/').pop(),term});
     const data=/sunset drive|the testers|demo album/.test(term)?[{title:'Demo Album',artist:{name:'The Testers'},cover_xl:'https://artwork.test/deezer/cover.jpg'}]:[];
     return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({data})});
   });
@@ -165,6 +167,10 @@ try{
   // The tag reader must see the metadata before anything is written.
   await attach('fixture-tagged.mp3');
   note(appleSearches.length>0,'Apple Music is searched for the file\'s tags');
+  note(appleSearches.some(url=>(url.searchParams.get('term')||'').toLowerCase()==='sunset drive') && appleSearches.some(url=>(url.searchParams.get('term')||'').toLowerCase()==='the testers'),
+    'Apple receives independent title and artist searches instead of only one combined query');
+  note(deezerSearches.some(query=>query.term==='sunset drive') && deezerSearches.some(query=>query.term==='the testers') && deezerSearches.some(query=>query.term==='demo album'),
+    'Deezer is searched independently for title, artist and album even when Apple has results');
   note(appleSearches.every(url=>!url.hostname.includes('api.music.apple.com')),'Apple searches use the keyless store catalogue (no token)');
   note(jsonpLoads.length>0,'a blocked Apple fetch falls back to a JSONP script load');
   note(jsonpLoads.every(url=>url.includes('callback=')),'the JSONP fallback asks for a callback');
