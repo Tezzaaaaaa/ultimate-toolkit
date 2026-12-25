@@ -3,6 +3,7 @@ import { icon } from './src/library/icons.js';
 import { buildToolRegistry, validateToolRegistry } from './src/library/tool-registry.js';
 import { renderExtendedTool } from './src/library/extended-tools.js';
 import { tokenizeToolSearch, matchesToolSearch } from './src/library/tool-search.js';
+import { jellykitToolsFor } from './src/library/jellykit-tools.js';
 
 // Each tool belongs to one group. File tool ids are also the original workspace
 // anchors; smaller utilities create their workspace on first use.
@@ -363,6 +364,9 @@ carouselViewport.innerHTML = tools.map((tool, index) => `
   </article>`).join('');
 initCarousel(carousel);
 setLayout(readPreference('layout') === 'list' ? 'list' : 'grid');
+// Jellykit-parity utilities join the existing categories (the directory keeps six groups).
+for (const group of groups) group.tools.push(...jellykitToolsFor(group.id));
+
 const categories = [{ id: 'all', name: 'All tools', icon: 'grid' }, ...groups];
 filters.innerHTML = categories.map(group =>
   `<button class="directory-filter" type="button" data-category="${group.id}">${icon(group.icon)}${group.name}</button>`
