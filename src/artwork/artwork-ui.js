@@ -157,6 +157,14 @@ async function handleFile(file) {
       return;
     }
     renderCandidates(found);
+    // A high-confidence automatic match should complete the job without making
+    // the user select a card and press Embed. Weak/ambiguous matches remain
+    // manual so the tool never silently writes an unrelated cover.
+    const best = candidates[0];
+    if (chosen && chosen.provider !== 'file' && best && best.score >= 5) {
+      setStatus('A strong album-art match was found. Embedding it automatically…');
+      await apply();
+    }
   } catch (error) {
     console.error(error);
     if (id !== runId) return;
